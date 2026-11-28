@@ -1,37 +1,87 @@
-Revisé tu monorepo (package.json, turbo.json, pnpm-workspace.yaml, apps/web, packages/ui). Estas son las consideraciones para subirlo a Vercel, ordenadas por cuánto te pueden afectar.
+Guía para subir la web (apps/web) a Vercel
+Actualizada: 2026-11-28
 
-Antes de nada: lo que puede romper el build
+Estado actual del proyecto: la web todavía usa datos mock (src/data/index.ts usa
+createMockRepositories) y no llama al backend. Por eso hoy basta con Vercel. Lo del backend
+en Render está al final, para cuando exista.
 
-1. Tus cambios no están en un commit. package.json, pnpm-lock.yaml, pnpm-workspace.yaml y otros archivos están modificados sin commit. Vercel construye desde Git e instala con --frozen-lockfile. Si el lockfile del repo no coincide con los package.json subidos, el build falla.
-2. La versión de Node. En package.json:15 tienes "node": ">=18", pero Next 16 necesita Node 20.9 o superior. Fija la versión en Vercel (Settings → Node.js Version) o sube el valor de engines a ">=20.9".
-3. pnpm 12.3.4. Vercel elige la versión de pnpm según el lockfile. Para que respete tu packageManager, agrega la variable ENABLE_EXPERIMENTAL_COREPACK=1 en el proyecto. No tengo claro que Vercel ya soporte pnpm 12, así que revisa el log del primer deploy.
-4. Las variables de entorno y Turbo. Turbo 2 trabaja en modo estricto: las variables que no declares en turbo.json se filtran durante el build. Si usas, por ejemplo, NEXT_PUBLIC_API_URL, tienes que agregarla así:
-"build": { "env": ["NEXT_PUBLIC_*"], ... }
-   Si no lo haces, el build puede salir bien pero con la URL de la API undefined.
-5. allowBuilds. Hoy solo autorizas esbuild, que es el que necesita tsup para @repo/ui. Si después usas next/image en producción y pnpm bloquea el script de instalación de sharp, tendrás que autorizarlo también.
 
-Cómo configurar el proyecto en Vercel
+1. Antes del primer deploy (cambios en el repo)
 
-- Root Directory: apps/web. Vercel detecta Turborepo y pnpm, instala desde la raíz y construye con turbo run build --filter=web. Turbo construye @repo/ui primero gracias a dependsOn: ["^build"]. No subas dist/ a Git.
+- Versión de Node. En package.json (raíz) dice "node": ">=18", pero Next 16 necesita
+  Node 20.9 o más. Cámbialo a ">=20.9" o fija la versión en Vercel
+  (Settings → Build and Deployment → Node.js Version: 22.x).
+- Haz commit y push de lo que quieras desplegar. Vercel construye desde GitHub e instala con
+  --frozen-lockfile, así que pnpm-lock.yaml tiene que coincidir con los package.json subidos.
+  (apps/web/next-env.d.ts lo genera Next; da igual si va o no en el commit.)
+
+Ya resuelto, no hay que hacer nada:
+- turbo.json ya deja pasar las variables NEXT_PUBLIC_* al build ("env": ["NEXT_PUBLIC_*"]).
+- next.config.js ya tiene remotePatterns para las fotos mock de picsum.photos.
+- dist/ de packages/ui está en .gitignore; Vercel lo construye solo.
+
+
+2. Crear el proyecto en Vercel
+
+- New Project → importar el repo posteate_frontend.
+- Root Directory: apps/web
+  Vercel detecta Turborepo y pnpm, instala desde la raíz y construye con
+  turbo run build --filter=web. Turbo construye @repo/ui primero (dependsOn: ["^build"]).
+- No cambies Build Command ni Install Command; los detecta solo.
 - Rama de producción: master. Las demás ramas generan deploys de preview.
-- Ignored Build Step: npx turbo-ignore. Así no se reconstruye la web cuando solo cambias apps/mobile.
-- Instalación pesada. Con nodeLinker: hoisted, Vercel instala todo el workspace, incluidos React Native y Expo. Funciona, pero la instalación será más lenta. Por ahora es aceptable.
+- Opcional: Ignored Build Step = npx turbo-ignore, para no reconstruir la web cuando solo
+  cambias apps/mobile.
 
-La integración con el backend en Render
 
-- Región. Render no tiene región en Sudamérica. Pon las funciones de Vercel cerca del backend (por ejemplo iad1 si Render está en Virginia u Ohio). Como el SSR llama a la API en cada request, esa latencia es la que más pesa.
-- Arranque en frío. El plan gratis de Render se apaga cuando no recibe tráfico, y el primer SSR después de eso puede tardar o dar timeout.
-- CORS. El backend tiene que aceptar tu dominio de producción y también los dominios de preview *.vercel.app. Mejor aún: haz que los previews apunten a una API de staging y no a producción.
-- Cookies del refresh token. Si web y API quedan en dominios distintos (*.vercel.app y *.onrender.com), la cookie pasa a ser de terceros y necesita SameSite=None; Secure, y aun así algunos navegadores la bloquean. Lo recomendable es un dominio propio con subdominios, por ejemplo posteate.cl y api.posteate.cl.
+3. Variables de entorno (Settings → Environment Variables)
 
-Imágenes, plan y secretos
+  ENABLE_EXPERIMENTAL_COREPACK = 1
+      Para que Vercel use pnpm 12.3.4 (el packageManager del package.json). No está claro
+      que Vercel ya soporte pnpm 12: revisa el log de instalación del primer deploy.
+  NEXT_PUBLIC_SITE_URL = https://<tu-proyecto>.vercel.app (o tu dominio propio)
+      Se usa para las URLs canónicas y Open Graph (vista previa al compartir por WhatsApp).
+      Sin ella queda http://localhost:3000 en producción.
+  NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+  NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID
+      Sin la API key, la búsqueda muestra el mapa esquemático en vez de Google Maps.
 
-- Imágenes desde S3/R2. Para usar next/image debes configurar images.remotePatterns en next.config.js. La optimización de imágenes tiene cuota según el plan.
-- El plan. Hobby es solo para uso no comercial. Si Posteate va a tener uso comercial, necesitas Pro.
-- Secretos. Configúralos en el panel de Vercel, separados por entorno (Production, Preview, Development), nunca en el repo. Lo que lleve el prefijo NEXT_PUBLIC_ queda expuesto en el navegador, así que ahí solo van URLs públicas.
+- Las NEXT_PUBLIC_* quedan escritas en el JavaScript durante el build: si cambias una,
+  tienes que volver a desplegar (Redeploy) para que tome el nuevo valor.
+- Todo lo que lleva NEXT_PUBLIC_ es visible en el navegador. En Google Cloud, restringe la
+  API key de Maps por HTTP referrer a tu dominio de Vercel (y *.vercel.app si quieres que
+  funcione en los previews).
 
-Lo que falta definir
 
-docs/IA/architecture.md:163 tiene pendiente un TODO sobre entornos, variables de entorno y CI/CD, y la base de datos sigue marcada como TO BE DEFINED. Conviene decidir esas cosas antes de lanzar y dejarlas escritas ahí.
+4. Después del primer deploy
 
-¿Quieres que prepare los cambios (engines, env en turbo.json, remotePatterns) en el working tree para que los revises?
+- Revisa el log: instalación con pnpm, build de @repo/ui y build de web.
+- Prueba la búsqueda con el mapa, el detalle de una publicación y la vista previa del link
+  (por ejemplo pegándolo en WhatsApp).
+- Instalación lenta: con nodeLinker: hoisted, Vercel instala todo el workspace, incluido
+  React Native/Expo de apps/mobile. Funciona; por ahora es aceptable.
+
+
+5. Plan de Vercel
+
+- Hobby es gratis pero solo para uso no comercial, y la optimización de imágenes
+  (next/image) tiene cuota. Para lanzar Posteate en serio, considera Pro.
+
+
+6. Para más adelante: cuando la web se conecte al backend en Render
+
+- Agrega la URL de la API como variable (por ejemplo NEXT_PUBLIC_API_URL, o una sin prefijo
+  si solo se usa en el servidor; esa habría que agregarla también al "env" de turbo.json).
+- Región: Render no tiene región en Sudamérica. Pon las funciones de Vercel cerca del
+  backend (por ejemplo iad1 si Render está en Virginia), porque el SSR llama a la API en
+  cada request.
+- Arranque en frío: el plan gratis de Render se apaga sin tráfico y el primer SSR puede
+  tardar o dar timeout.
+- CORS: el backend debe aceptar tu dominio de producción y los previews *.vercel.app.
+  Mejor: que los previews apunten a una API de staging.
+- Cookies del refresh token: con dominios distintos (*.vercel.app y *.onrender.com) la
+  cookie es de terceros y los navegadores pueden bloquearla. Lo recomendable es un dominio
+  propio con subdominios, por ejemplo posteate.cl y api.posteate.cl.
+- Imágenes reales en S3/R2: agrega el dominio del bucket a images.remotePatterns en
+  next.config.js.
+- Pendiente de definir en docs/IA/architecture.md (sección Deploy): entornos
+  (dev/staging/prod), variables de entorno y CI/CD.
