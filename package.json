@@ -12,7 +12,7 @@
     "turbo": "^2.11.10"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "name": "with-react-native-web",
   "devEngines": {
