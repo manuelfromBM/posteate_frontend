@@ -1,0 +1,74 @@
+.page {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 20px 80px;
+  transition: max-width 0.15s ease;
+}
+
+.pageWide {
+  max-width: 1080px;
+}
+
+.header {
+  margin-bottom: 4px;
+}
+
+.heading {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.subheading {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  margin-top: 6px;
+  margin-bottom: 20px;
+}
+
+.successCard {
+  margin-top: 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 40px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.successIcon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-accent-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.successTitle {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.successDescription {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  max-width: 420px;
+}
+
+.resetButton {
+  margin-top: 8px;
+  padding: 11px 22px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--gradient-accent);
+  color: var(--color-accent-foreground);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}

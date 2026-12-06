@@ -1,5 +1,8 @@
 module.exports = {
   reactStrictMode: true,
+  // Allows the Next dev server (HMR socket, RSC payload, etc.) to be accessed
+  // through a tunnel like ngrok, which uses a different Origin than localhost.
+  allowedDevOrigins: ["*.ngrok-free.dev", "*.ngrok-free.app", "*.ngrok.io", "*.ngrok.app"],
   turbopack: {
     resolveAlias: {
       "react-native": "react-native-web",

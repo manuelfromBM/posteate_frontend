@@ -1,0 +1,78 @@
+.track {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.node {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.circle {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border-strong);
+  color: var(--color-text-faint);
+}
+
+.circle[data-state="active"] {
+  border-color: var(--color-accent-strong);
+  background: color-mix(in srgb, var(--color-accent-strong) 12%, var(--color-surface));
+  color: var(--color-accent-strong);
+}
+
+.circle[data-state="done"] {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+  color: var(--color-accent-foreground);
+}
+
+.connector {
+  position: absolute;
+  z-index: 0;
+  top: 15px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--color-border-strong);
+}
+
+.connector[data-done="true"] {
+  background: var(--color-accent-strong);
+}
+
+.label {
+  font-size: 12px;
+  text-align: center;
+  color: var(--color-text-faint);
+  line-height: 1.3;
+  padding: 0 4px;
+}
+
+.label[data-state="active"] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.label[data-state="done"] {
+  color: var(--color-text-muted);
+}

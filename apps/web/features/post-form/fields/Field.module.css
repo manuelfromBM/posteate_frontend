@@ -1,0 +1,81 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.required {
+  color: var(--color-accent-strong);
+  margin-left: 4px;
+}
+
+.helper {
+  font-size: 13px;
+  color: var(--color-text-faint);
+}
+
+.error {
+  font-size: 13px;
+  color: var(--color-danger);
+}
+
+.input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.input:focus {
+  border-color: var(--color-accent-strong);
+}
+
+.inputError {
+  border-color: var(--color-danger);
+}
+
+.textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.inputWithUnit {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.unit {
+  position: absolute;
+  right: 14px;
+  font-size: 13px;
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+.currencyPrefix {
+  position: absolute;
+  left: 14px;
+  font-size: 15px;
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+.currencyInput {
+  padding-left: 28px;
+}

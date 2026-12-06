@@ -5,6 +5,15 @@
   "sideEffects": false,
   "files": ["dist"],
   "exports": {
+    ".": {
+      "react-native": {
+        "types": "./dist/native.d.ts",
+        "default": "./dist/native.js"
+      },
+      "types": "./dist/web.d.ts",
+      "import": "./dist/web.mjs",
+      "require": "./dist/web.js"
+    },
     "./web": {
       "types": "./dist/web.d.ts",
       "import": "./dist/web.mjs",
