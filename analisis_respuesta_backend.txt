@@ -1,0 +1,711 @@
+
+
+ANÁLISIS: RESPUESTA ACTUAL DEL BACKEND (LISTA DE PUBLICACIONES)
+Proyecto: Posteate
+Fecha: 28-11-2026
+
+Qué se revisó
+  Un JSON de ejemplo que envía hoy el backend: 20 publicaciones + "meta" (limit 20, offset 0,
+  total 44). Se comparó contra:
+  - docs/IA/domain.md, principles.md, categories.md, architecture.md
+  - apps/web/contrato_search.txt (contrato propuesto por el frontend)
+  - apps/web/src/domain/*.ts (tipos que usa la web hoy con datos de prueba)
+
+Resumen
+  La respuesta funciona como lista, pero hoy NO calza con el dominio ni con el contrato del
+  frontend. Lo más grave: paginación por offset, no hay comunas estructuradas, el estado no es el
+  del dominio, falta la fecha de vencimiento (eventos ya pasados siguen "publicados"), el precio
+  no está normalizado y no viene el contacto. Abajo, cada punto con su prioridad.
+
+  Prioridad: [ALTA] bloquea conectar la web o rompe una regla fija del producto.
+             [MEDIA] se puede adaptar en el front, pero conviene corregir en el backend.
+             [BAJA] detalle o decisión pendiente.
+
+
+======================================================================
+1. PAGINACIÓN POR OFFSET  [ALTA]
+======================================================================
+
+Qué se ve
+  "meta": { "limit": 20, "offset": 0, "total": 44 }
+
+Problema
+  Regla fija del proyecto: paginación por cursor, nunca por offset (AGENTS.md, architecture.md).
+  Con offset, si alguien publica mientras otra persona navega, la página 2 repite o se salta
+  publicaciones.
+
+  Además el orden no es estable: 9 publicaciones tienen exactamente el mismo created_at
+  (2026-11-14T13:32:50.964237) y salen en orden 38, 37, 42, 35, 36, 41, 40, 43, 39 (sin criterio
+  visible). Otras 10 comparten 2026-11-12T23:10:34.644171 (7, 13, 14, 15, 12, 6, 3, 11, 20, 10). Sin un desempate fijo (por ejemplo por id), el mismo offset puede devolver cosas
+  distintas en cada llamada.
+
+Qué se espera
+  { "items": [...], "nextCursor": "opaco" | null }
+  Orden con desempate fijo: (puntaje o fecha de publicación original, id).
+  "total" no es necesario; contarlo todo en cada llamada es caro.
+
+
+======================================================================
+2. NO HAY COMUNAS ESTRUCTURADAS  [ALTA]
+======================================================================
+
+Qué se ve
+  "location" es texto libre y cada publicación lo escribe distinto:
+    "Melipilla, Región Metropolitana" · "Melipilla" · "Melipilla y alrededores"
+    "Chocalán, Melipilla" · "Sector centro, Melipilla" · "Plaza de Armas, Melipilla"
+
+Problema
+  Toda publicación debe tener UNA O MÁS comunas (relación muchos a muchos con la tabla de
+  comunas). Las comunas son lo que usan la búsqueda, los filtros, el feed y el mapa. Con texto
+  libre no se puede filtrar "Talagante" de forma confiable ni contar por comuna.
+
+  Además "location" choca de nombre: en el dominio "location" es el lugar exacto elegido en
+  Google Maps (placeId, name, address, position {lat, lng}), opcional. Acá es otra cosa.
+
+  Ese texto mezcla tres conceptos distintos que el dominio separa:
+    - comuna     → "Melipilla"            → communes: [{ id, slug, name }]
+    - sector     → "Sector centro", "Chocalán" → sector: "Sector centro"
+    - lugar      → "Plaza de Armas"       → location (Google Maps), opcional
+
+  "Melipilla y alrededores" no es una comuna: debería ser una lista de comunas concretas.
+
+  También aparece la comuna duplicada como atributo: "cobertura-geografica": ["Melipilla"] en
+  los servicios. Si es la cobertura del servicio, eso ya es exactamente "communes". Tener dos
+  fuentes para lo mismo termina en datos que no coinciden.
+
+
+======================================================================
+3. ESTADO "published" NO EXISTE EN EL DOMINIO  [ALTA]
+======================================================================
+
+Qué se ve
+  "status": "published" en todas.
+
+Problema
+  Los estados del dominio son: active, paused, expired, closed. No hay borradores en esta etapa,
+  así que "published" sugiere un modelo con draft/published que no corresponde.
+  La web solo muestra en búsqueda y feed las "active", y para las demás muestra "no disponible".
+
+Qué se espera
+  "status": "active" | "paused" | "expired" | "closed"
+
+
+======================================================================
+4. FALTAN LAS FECHAS DEL DOMINIO; HAY EVENTOS VENCIDOS PUBLICADOS  [ALTA]
+======================================================================
+
+Qué se ve
+  Solo created_at y updated_at. No viene publishedAt ni expiresAt.
+
+Problema
+  - expiresAt es obligatorio: define la vigencia (principio 9: "la vigencia es visible").
+    Sin él, nada vence. Ejemplos ya pasados que siguen "published" (hoy es 28-11-2026):
+      id 12 "Jornada comunitaria de adopción"     → terminó el 15-11-2026
+      id 36 "Feria comunitaria de demostración"   → era el 21-11-2026
+      id 11 "Operativo de vacunación..."          → era el 22-11-2026
+      id 3  "Gatita tricolor encontrada"          → encontrada el 03-11 (puede seguir vigente,
+                                                    pero no hay forma de saberlo)
+    Estas deberían estar "expired" (o "closed") y no aparecer en el feed.
+    Pendiente de decidir con el equipo: si en eventos expiresAt se calcula desde la fecha de
+    término del evento (fecha-termino / fecha-acontecimiento).
+
+  - publishedAt es la fecha que se usa para ordenar. Regla: renovar NO sube la publicación.
+    Ojo con usar updated_at para ordenar: cualquier edición la subiría (anti-patrón).
+    Si created_at = publishedAt en el backend, basta con nombrarlo así en la API.
+
+  - Formato: vienen con zona horaria local y microsegundos ("2026-11-15T22:47:02.969516-03:00").
+    El contrato pide ISO 8601 en UTC ("2026-11-16T01:47:02.969Z"). Se puede parsear igual, pero
+    conviene un solo formato.
+
+
+======================================================================
+5. EL PRECIO NO ESTÁ NORMALIZADO  [ALTA]
+======================================================================
+
+Qué se ve
+  El precio vive dentro de "attributes" y con nombres distintos según la categoría:
+    "precio" (autos, servicios) · "precio-servicio" (mascotas) · "precio-mascota" (productos)
+    "sueldo-minimo" (empleos)
+
+Problema
+  El dominio define "price" como campo propio, en CLP, de dos formas:
+    { "type": "fixed", "amount": 8500000 }
+    { "type": "range", "min": 650000, "max": 900000 }
+  La tarjeta, el orden por calidad ("tiene precio") y un futuro filtro por precio necesitan
+  encontrarlo siempre en el mismo lugar. Con 4 nombres distintos, el front tendría que conocer
+  cada categoría, y las categorías son datos, no código.
+
+  "sueldo-minimo" sugiere un rango de sueldo: calza con { type: "range" }.
+
+
+======================================================================
+6. NO VIENE EL CONTACTO NI EL AUTOR  [ALTA]
+======================================================================
+
+Qué se ve
+  No hay contactWhatsapp, contactEmail, author ni source.
+
+Problema
+  - El flujo central es publicar → encontrar → descubrir → CONTACTAR. Sin WhatsApp, la tarjeta
+    no puede mostrar el botón de contacto.
+    (Ver consideraciones.txt, punto 1: se está evaluando NO mandar el contacto en las listas y
+    pedirlo aparte al tocar "Contactar". Si se decide eso, está bien que no venga acá, pero hay
+    que tener el endpoint de contacto.)
+  - Falta "source" (account | curated) y el autor (displayName, accountType). Las publicaciones
+    cargadas por el equipo deben mostrarse como "Cargada por Posteate". Varias de estas son de
+    demostración, así que probablemente son curated.
+
+
+======================================================================
+7. LA CATEGORÍA VIENE INCOMPLETA  [MEDIA]
+======================================================================
+
+Qué se ve
+  "category_id": 148, "category_slug": "chofer"
+
+Problema
+  - Falta el nombre para mostrar ("Chofer"). Sin él, el front tiene que cruzar con la lista de
+    categorías en cada tarjeta.
+  - Hay dos niveles (categoría y subcategoría) y acá no se sabe el padre: "chofer" es
+    subcategoría de "Transporte y logística" según la descripción, pero el JSON no lo dice.
+    Los chips de categoría y los filtros trabajan con la categoría principal.
+  - Los slugs no coinciden con los de la web: el backend usa "autos", "gasfiteria",
+    "adopcion-mascotas"; los datos de prueba del front usan "vehicles", "services", "pets"
+    (docs/IA/categories.md). Hay que decidir cuál es la lista real y actualizar el documento.
+    Como los slugs aparecen en la URL (?category=autos), en español sirven mejor para SEO y para
+    compartir; si se eligen esos, se actualiza categories.md.
+
+Qué se espera (sugerencia)
+  "category": { "id": "148", "slug": "chofer", "name": "Chofer", "status": "approved",
+                "parentId": "..." }
+
+
+======================================================================
+8. ATRIBUTOS: VALORES COMO TEXTO DE PANTALLA Y FORMATOS MEZCLADOS  [MEDIA]
+======================================================================
+
+Qué se ve
+  - Opciones guardadas como el texto que ve la persona: "A domicilio", "Usado", "Manual",
+    "En terreno", "Plazo fijo", "Sin requisito".
+  - Fechas en formatos distintos: "2026-12-15" (solo fecha) y "2026-11-14T12:00:00-03:00".
+  - Booleanos, números y listas mezclados (está bien, pero hay que documentar el tipo de cada
+    uno en la configuración de la categoría).
+  - Claves en español y en kebab-case ("anio", "tipo-motocicleta", "cobertura-geografica").
+
+Problema
+  - Si la opción guardada es el texto visible, cambiar la redacción ("A domicilio" →
+    "A domicilio del cliente") rompe los filtros y los datos antiguos. Mejor un valor estable +
+    una etiqueta: { "value": "home", "label": "A domicilio" }, o que la configuración de la
+    categoría traduzca el valor.
+  - Las claves de atributos son datos de cada categoría, así que en español puede estar bien,
+    pero hay que decidirlo. La regla del proyecto dice que el código va en inglés, y no está
+    claro si las claves de atributos cuentan como código o como datos.
+  - Los atributos por categoría están POR DEFINIR en categories.md. Este JSON ya trae un
+    conjunto concreto: hay que validarlo con el equipo y documentarlo antes de que la web
+    dependa de él.
+
+
+======================================================================
+9. NOMBRES EN snake_case  [MEDIA]
+======================================================================
+
+Qué se ve
+  category_id, category_slug, created_at, updated_at.
+
+Problema
+  El contrato propuesto y conventions.md (PROPUESTA) dicen JSON en camelCase:
+  categoryId, publishedAt, expiresAt. Se puede adaptar en el cliente HTTP del front, pero mejor
+  decidirlo una vez y que las dos partes lo sigan.
+
+  También cambia el envoltorio: el backend usa { "data": [...], "meta": {...} } y el front
+  espera { "items": [...], "nextCursor": ... }. Es fácil de mapear, pero hay que acordarlo.
+
+
+======================================================================
+10. IDs NUMÉRICOS CORRELATIVOS  [BAJA]
+======================================================================
+
+Qué se ve
+  "id": 44, 38, 37...
+
+Problema
+  - El front trata los ids como string. Un número funciona, pero conviene mandarlo como string
+    para no depender del tipo.
+  - Ids correlativos permiten recorrer /posts/1, /posts/2... y bajar todo el sitio fácil. Esto
+    se relaciona con el riesgo de bots de consideraciones.txt. Un id no adivinable (UUID, ULID)
+    lo hace más caro. También dejan ver cuántas publicaciones hay en total.
+
+
+======================================================================
+11. CALIDAD DE LOS DATOS DE PRUEBA  [BAJA]
+======================================================================
+
+Qué se ve
+  - Ninguna publicación trae imágenes ("images": []). No sirve para probar tarjetas con foto,
+    galería ni el orden por calidad ("tiene foto").
+  - Posible duplicado: id 13 "Toyota Yaris 2018" e id 44 "Toyota Yaris Sport 2018", mismo año,
+    misma marca, mismo precio (8.500.000). Si es la misma persona, es spam de duplicados; si
+    son datos de prueba, está bien, pero conviene saberlo para cuando se defina moderación.
+  - Todas son de Melipilla: no sirven para probar el filtro por comuna ni el mapa.
+  - Varias son "demo" / "de demostración" en el título: no deberían quedar en producción.
+  - "images" es una lista vacía: falta definir el formato de cada imagen (¿solo URL? ¿URL +
+    tamaños?). Formatos y redimensionado están POR DEFINIR en architecture.md.
+
+
+======================================================================
+12. LO QUE ESTÁ BIEN
+======================================================================
+
+  - No expone el correo de inicio de sesión ni datos de la cuenta.
+  - Los montos van en CLP como enteros, sin decimales.
+  - Tiene título y descripción claros, y los atributos ya son información estructurada (no
+    escondida en la descripción), como pide el principio 4.
+  - El orden es por fecha de creación y no por popularidad. Para el feed, igual falta sumar la
+    calidad de la información y las comunas elegidas (principio 3).
+
+
+======================================================================
+13. CÓMO SE VERÍA UNA PUBLICACIÓN SEGÚN EL CONTRATO (referencia)
+======================================================================
+
+  {
+    "id": "44",
+    "title": "Toyota Yaris Sport 2018 - Excelente estado",
+    "description": "...",
+    "category": { "id": "4", "slug": "autos", "name": "Autos", "status": "approved",
+                  "parentId": "..." },
+    "communes": [ { "id": "c1", "slug": "melipilla", "name": "Melipilla",
+                    "center": { "lat": -33.6891, "lng": -71.2153 } } ],
+    "sector": "Sector centro",
+    "location": null,
+    "price": { "type": "fixed", "amount": 8500000 },
+    "imageUrls": [],
+    "status": "active",
+    "publishedAt": "2026-11-16T01:47:02.969Z",
+    "expiresAt": "2026-12-16T01:47:02.969Z",
+    "source": "account",
+    "author": { "displayName": "...", "accountType": "person" },
+    "contactWhatsapp": "+569...",
+    "attributes": { "anio": 2018, "marca": "Toyota", "modelo": "Yaris Sport", ... }
+  }
+
+  Nota: "attributes" no está todavía en los tipos del front (apps/web/src/domain/post.ts). Hay
+  que agregarlo cuando se definan los atributos por categoría.
+
+
+======================================================================
+14. DECISIONES QUE HAY QUE TOMAR CON EL EQUIPO
+======================================================================
+
+  1. Paginación por cursor en el backend (es regla fija; no hay nada que decidir, solo hacerla).
+  2. Comunas como relación muchos a muchos + sector + location separados.
+  3. Estados del dominio (active/paused/expired/closed) y cómo se calcula expiresAt en eventos.
+  4. Price como campo propio (fixed / range), fuera de attributes.
+  5. Si el contacto viene en la lista o se pide aparte (consideraciones.txt).
+  6. Lista real de categorías y slugs (español o inglés) → actualizar categories.md.
+  7. Atributos por categoría: claves, tipos, valores estables vs etiquetas.
+  8. camelCase y envoltorio { items, nextCursor } en todo el JSON.
+  9. Tipo de id (string; idealmente no correlativo).
+
+
+
+
+========================================================================
+
+este es el json actual que envia el backend:
+
+{
+    "data": [
+        {
+            "id": 44,
+            "category_id": 4,
+            "category_slug": "autos",
+            "title": "Toyota Yaris Sport 2018 - Excelente estado",
+            "description": "Se vende Toyota Yaris Sport año 2018. Motor en excelentes condiciones, mantenciones al día, documentación vigente. Vehículo económico y cómodo para uso diario. Se puede coordinar visita en Melipilla.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "anio": 2018,
+                "color": "Blanco",
+                "combustible": "Gasolina",
+                "estado": "Usado",
+                "kilometraje": 85000,
+                "marca": "Toyota",
+                "modelo": "Yaris Sport",
+                "precio": 8500000,
+                "transmision": "Manual"
+            },
+            "images": [],
+            "created_at": "2026-11-15T22:47:02.969516-03:00",
+            "updated_at": "2026-11-15T22:47:02.969516-03:00"
+        },
+        {
+            "id": 38,
+            "category_id": 59,
+            "category_slug": "gasfiteria",
+            "title": "Servicio de gasfitería de demostración",
+            "description": "Servicio de prueba para validar la categoría Gasfitería.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "cobertura-geografica": [
+                    "Melipilla"
+                ],
+                "modalidad-servicio": "A domicilio",
+                "precio": 25000
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 37,
+            "category_id": 41,
+            "category_slug": "seguridad-emergencias",
+            "title": "Aviso preventivo de demostración",
+            "description": "Publicación de demostración para comprobar Seguridad y emergencias.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-acontecimiento": "2026-11-14T12:00:00-03:00",
+                "fuente-noticia": "Posteate - demo"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 42,
+            "category_id": 148,
+            "category_slug": "chofer",
+            "title": "Oferta laboral de conductor (demo)",
+            "description": "Aviso laboral de demostración para validar Transporte y logística.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-cierre": "2026-12-15",
+                "modalidad-trabajo": "En terreno",
+                "nivel-estudios": "Media",
+                "sueldo-minimo": 750000,
+                "tipo-contrato": "Indefinido",
+                "tipo-jornada": "Completa"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 35,
+            "category_id": 37,
+            "category_slug": "actualidad-local",
+            "title": "Aviso comunitario de prueba en Melipilla",
+            "description": "Publicación de demostración para comprobar el feed de Actualidad local.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-acontecimiento": "2026-11-14T09:00:00-03:00",
+                "fuente-noticia": "Posteate - demo"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 36,
+            "category_id": 40,
+            "category_slug": "eventos-actividades",
+            "title": "Feria comunitaria de demostración",
+            "description": "Publicación de demostración para comprobar Eventos y actividades.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-acontecimiento": "2026-11-21T10:00:00-03:00",
+                "fuente-noticia": "Posteate - demo"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 41,
+            "category_id": 136,
+            "category_slug": "asistente-administrativo",
+            "title": "Oferta laboral de asistente administrativo (demo)",
+            "description": "Aviso laboral de demostración para validar Administración y oficina.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-cierre": "2026-12-15",
+                "modalidad-trabajo": "Presencial",
+                "nivel-estudios": "Media",
+                "sueldo-minimo": 650000,
+                "tipo-contrato": "Plazo fijo",
+                "tipo-jornada": "Completa"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 40,
+            "category_id": 99,
+            "category_slug": "mecanica-automotriz",
+            "title": "Mecánica automotriz de demostración",
+            "description": "Servicio de prueba para validar Mecánica automotriz.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "cobertura-geografica": [
+                    "Melipilla"
+                ],
+                "modalidad-servicio": "En local",
+                "precio": 35000
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 43,
+            "category_id": 162,
+            "category_slug": "temporero-agricola",
+            "title": "Oferta laboral agrícola de temporada (demo)",
+            "description": "Aviso laboral de demostración para validar Agricultura y temporada.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "fecha-cierre": "2026-12-15",
+                "modalidad-trabajo": "En terreno",
+                "nivel-estudios": "Sin requisito",
+                "sueldo-minimo": 550000,
+                "tipo-contrato": "Temporal",
+                "tipo-jornada": "Temporal"
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 39,
+            "category_id": 87,
+            "category_slug": "reparacion-computadores",
+            "title": "Reparación de computadores de demostración",
+            "description": "Servicio de prueba para validar Reparación de computadores.",
+            "location": "Melipilla, Región Metropolitana",
+            "status": "published",
+            "attributes": {
+                "cobertura-geografica": [
+                    "Melipilla"
+                ],
+                "modalidad-servicio": "A domicilio y remoto",
+                "precio": 30000
+            },
+            "images": [],
+            "created_at": "2026-11-14T13:32:50.964237-03:00",
+            "updated_at": "2026-11-14T13:32:50.964237-03:00"
+        },
+        {
+            "id": 7,
+            "category_id": 18,
+            "category_slug": "servicios-mascotas",
+            "title": "Paseos para perros en sectores de Melipilla",
+            "description": "Ofrezco paseos individuales y grupales pequeños, con coordinación previa de horarios y necesidades de cada mascota.",
+            "location": "Melipilla y alrededores",
+            "status": "published",
+            "attributes": {
+                "modalidad-servicio": "A domicilio",
+                "precio-servicio": 7000,
+                "tipo-servicio": "Paseo"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 13,
+            "category_id": 4,
+            "category_slug": "autos",
+            "title": "Toyota Yaris 2018",
+            "description": "Automóvil familiar.",
+            "location": "Melipilla",
+            "status": "published",
+            "attributes": {
+                "anio": 2018,
+                "estado": "Usado",
+                "marca": "Toyota",
+                "modelo": "Yaris",
+                "precio": 8500000
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 14,
+            "category_id": 5,
+            "category_slug": "motocicletas",
+            "title": "Honda CB190R 2022",
+            "description": "Motocicleta urbana.",
+            "location": "Melipilla",
+            "status": "published",
+            "attributes": {
+                "anio": 2022,
+                "estado": "Usado",
+                "marca": "Honda",
+                "modelo": "CB190R",
+                "precio": 2100000,
+                "tipo-motocicleta": "Naked"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 15,
+            "category_id": 6,
+            "category_slug": "camionetas",
+            "title": "Nissan Navara 2020 4x4",
+            "description": "Camioneta doble cabina.",
+            "location": "Melipilla",
+            "status": "published",
+            "attributes": {
+                "anio": 2020,
+                "estado": "Usado",
+                "marca": "Nissan",
+                "modelo": "Navara",
+                "precio": 18500000,
+                "traccion": "4x4"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 12,
+            "category_id": 20,
+            "category_slug": "avisos-actividades-mascotas",
+            "title": "Jornada comunitaria de adopción",
+            "description": "Invitamos a la comunidad a conocer animales que buscan una familia. La actividad considera orientación para adopción responsable.",
+            "location": "Plaza de Armas, Melipilla",
+            "status": "published",
+            "attributes": {
+                "actividad-gratuita": true,
+                "fecha-inicio": "2026-11-15T11:00:00-03:00",
+                "fecha-termino": "2026-11-15T15:00:00-03:00",
+                "inscripcion-requerida": false,
+                "organizador": "Red vecinal de apoyo animal",
+                "tipo-actividad": "Jornada de adopción"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 6,
+            "category_id": 17,
+            "category_slug": "adopcion-mascotas",
+            "title": "Cachorros buscan familia responsable",
+            "description": "Se entregan en adopción responsable dos cachorros mestizos. Se solicita compromiso con sus controles veterinarios y cuidados.",
+            "location": "Chocalán, Melipilla",
+            "status": "published",
+            "attributes": {
+                "convive-con-otros-animales": true,
+                "desparasitado": true,
+                "edad-aproximada": "2 meses",
+                "especie": "Perro",
+                "raza": "Mestizos",
+                "tamano": "Pequeño",
+                "vacunado": false
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 3,
+            "category_id": 16,
+            "category_slug": "mascotas-encontradas",
+            "title": "Gatita tricolor encontrada en estacionamiento",
+            "description": "Gatita joven, de color blanco, negro y café. Está resguardada temporalmente mientras aparece su familia.",
+            "location": "Sector centro, Melipilla",
+            "status": "published",
+            "attributes": {
+                "color-mascota": "Tricolor",
+                "especie": "Gato",
+                "fecha-encontrado": "2026-11-03",
+                "lugar-encontrado": "Sector centro",
+                "sexo": "Hembra"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 11,
+            "category_id": 20,
+            "category_slug": "avisos-actividades-mascotas",
+            "title": "Operativo de vacunación y tenencia responsable",
+            "description": "Actividad informativa para vecinos sobre cuidados preventivos, vacunación y tenencia responsable. Consultar previamente los requisitos.",
+            "location": "Sector poniente, Melipilla",
+            "status": "published",
+            "attributes": {
+                "actividad-gratuita": true,
+                "fecha-inicio": "2026-11-22T10:00:00-03:00",
+                "inscripcion-requerida": true,
+                "organizador": "Agrupación comunitaria",
+                "tipo-actividad": "Operativo veterinario"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 20,
+            "category_id": 11,
+            "category_slug": "minibuses",
+            "title": "Hyundai H1 2018",
+            "description": "Minibús de pasajeros.",
+            "location": "Melipilla",
+            "status": "published",
+            "attributes": {
+                "anio": 2018,
+                "capacidad-pasajeros": 12,
+                "estado": "Usado",
+                "marca": "Hyundai",
+                "modelo": "H1",
+                "precio": 17500000
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        },
+        {
+            "id": 10,
+            "category_id": 19,
+            "category_slug": "productos-mascotas",
+            "title": "Cama acolchada para perros talla M",
+            "description": "Cama acolchada para perro mediano, en buen estado y fácil de limpiar. Se puede coordinar entrega en un punto de Melipilla.",
+            "location": "Melipilla",
+            "status": "published",
+            "attributes": {
+                "especies-compatibles": [
+                    "Perro"
+                ],
+                "estado-producto": "Usado",
+                "marca-producto": "Genérica",
+                "nombre-producto": "Cama acolchada talla M",
+                "precio-mascota": 12000,
+                "stock-disponible": 1,
+                "tipo-producto": "Accesorio"
+            },
+            "images": [],
+            "created_at": "2026-11-12T23:10:34.644171-03:00",
+            "updated_at": "2026-11-12T23:10:34.644171-03:00"
+        }
+    ],
+    "meta": {
+        "limit": 20,
+        "offset": 0,
+        "total": 44
+    }
+}

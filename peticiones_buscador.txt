@@ -1,0 +1,390 @@
+LO QUE PIDE EL BUSCADOR AL BACKEND
+Proyecto: Posteate (apps/web)
+Página: /search (buscador: lista de resultados, carruseles y mapa)
+Fecha: 12-12-2026
+
+Para qué es este documento
+  Es la lista completa de lo que el buscador de la web le pide a la API, sacada del código
+  (apps/web/src/data/http/ y apps/web/src/features/search/). Si el backend implementa esto,
+  el buscador se conecta sin cambiar nada en la web.
+
+  Alcance: SOLO el buscador. No incluye el detalle de una publicación, ni login, ni publicar.
+
+
+======================================================================
+0. CÓMO SE CONECTA
+======================================================================
+
+- La web llama a la API SOLO desde su servidor (Next.js, SSR). El navegador nunca llama a la
+  API, así que NO hace falta configurar CORS.
+- La URL base se configura en la web con la variable POSTEATE_API_URL. Ejemplos:
+    POSTEATE_API_URL=http://localhost:8080
+    POSTEATE_API_URL=http://localhost:8080/api/v1      ← si usan prefijo, va aquí
+- Todas las peticiones son GET, públicas, SIN token (buscar no requiere cuenta).
+- Header que manda la web: Accept: application/json
+- Timeout: 8 segundos por petición.
+- IMPORTANTE: si cualquiera de los 4 endpoints responde error (404, 500) o tarda más de
+  8 segundos, la página del buscador completa muestra error. Los 4 tienen que existir.
+
+
+======================================================================
+1. LOS 4 ENDPOINTS QUE NECESITA EL BUSCADOR
+======================================================================
+
+  #  Método y ruta                 Para qué
+  -  ----------------------------  ---------------------------------------------------------
+  1  GET /communes                 Selector de comunas, nombres en las tarjetas, mapa.
+  2  GET /categories               Botones de categoría, carruseles por categoría.
+  3  GET /posts                    Lista de resultados, carruseles y listado del mapa.
+  4  GET /posts/commune-counts     Números en los pines del mapa y orden de los carruseles
+                                   por comuna.
+
+
+======================================================================
+2. REGLAS GENERALES DE LAS RESPUESTAS
+======================================================================
+
+- JSON con campos en camelCase (publishedAt, no published_at).
+- Las listas vienen envueltas así:
+    { "items": [ ... ] }
+  y la lista paginada (GET /posts) así:
+    { "items": [ ... ], "nextCursor": "texto opaco" | null }
+- Paginación SOLO por cursor, nunca por offset ni número de página.
+- Los ids son string: "44", no 44.
+- Fechas en ISO 8601 UTC: "2026-11-20T14:32:00.000Z".
+- Montos en pesos chilenos, números enteros.
+- Sin resultados = 200 con { "items": [], "nextCursor": null }. NO 404.
+- Parámetros con varios valores van separados por coma: ?commune=melipilla,talagante
+- Errores (formato por acordar). La web entiende esto si viene:
+    { "error": { "code": "INVALID_CURSOR", "message": "..." } }
+
+
+======================================================================
+3. GET /communes
+======================================================================
+
+Request
+  GET /communes
+  Sin parámetros. (La web guarda la respuesta 5 minutos en caché.)
+
+Response 200
+  {
+    "items": [
+      { "id": "1", "slug": "melipilla", "name": "Melipilla",
+        "center": { "lat": -33.6891, "lng": -71.2153 } },
+      { "id": "6", "slug": "talagante", "name": "Talagante",
+        "center": { "lat": -33.665, "lng": -70.93 } }
+    ]
+  }
+
+Campos
+  id      string  obligatorio
+  slug    string  obligatorio  Va en la URL y en los filtros (?commune=melipilla). No debe
+                               cambiar nunca.
+  name    string  obligatorio  Nombre para mostrar, con tildes ("Curacaví").
+  center  object  obligatorio  { "lat": number, "lng": number }, centro aproximado de la
+                               comuna. El mapa lo usa para ubicar el pin de cada comuna.
+
+Notas
+  - Se devuelven todas, sin paginar (son pocas).
+  - El orden de "items" es el orden en que se muestran en el selector.
+
+
+======================================================================
+4. GET /categories
+======================================================================
+
+Request
+  GET /categories
+  Sin parámetros. (Caché de 5 minutos.)
+
+Response 200
+  {
+    "items": [
+      { "id": "2", "slug": "arriendos", "name": "Arriendos y propiedades", "status": "approved" },
+      { "id": "4", "slug": "autos", "name": "Autos", "status": "approved" },
+      { "id": "12", "slug": "clases", "name": "Clases particulares", "status": "proposed" }
+    ]
+  }
+
+Campos
+  id        string  obligatorio
+  slug      string  obligatorio  Va en la URL y en los filtros (?category=autos). Estable.
+  name      string  obligatorio  Nombre para mostrar.
+  status    string  obligatorio  "approved" | "proposed". Con "proposed" la web muestra la
+                                 etiqueta "nueva".
+                                 OJO: la web DESCARTA toda categoría que no tenga uno de esos
+                                 dos valores. Si no viene "status", el buscador se queda sin
+                                 categorías.
+  parentId  string  opcional     Para subcategorías. Hoy la web no lo usa.
+
+Notas
+  - Devolver solo categorías "approved" y "proposed". Nunca "rejected" ni "merged".
+  - El orden de "items" es el orden de los botones y de los carruseles por categoría.
+
+
+======================================================================
+5. GET /posts  (EL PRINCIPAL)
+======================================================================
+
+Request (ejemplo con todos los parámetros)
+  GET /posts?q=casa&commune=melipilla,talagante&category=arriendos,autos&sort=relevance&withLocation=true&limit=12&cursor=eyJzY29yZSI6...
+
+Parámetros
+  q             string   Texto buscado. Máximo 120 caracteres (la web ya lo recorta).
+                         NO se manda si está vacío.
+  commune       string   Slugs de comunas separados por coma. NO se manda si no hay.
+                         Una publicación coincide si tiene CUALQUIERA de esas comunas.
+  category      string   Slugs de categorías separados por coma. NO se manda si no hay.
+                         Una publicación coincide si es de CUALQUIERA de esas categorías.
+  sort          string   SIEMPRE se manda: "relevance" | "newest".
+  withLocation  boolean  Solo se manda (=true) en la vista de mapa. Con true, devolver solo
+                         publicaciones que tienen "location".
+  limit         integer  SIEMPRE se manda: 12 en la lista, 10 en los carruseles.
+                         Sugerencia: aceptar de 1 a 50.
+  cursor        string   Solo desde la página 2. Es el "nextCursor" de la respuesta anterior.
+
+Response 200
+  {
+    "items": [ Post, Post, ... ],
+    "nextCursor": "eyJzY29yZSI6MS4wNSwi..." | null
+  }
+
+  nextCursor  string | null  null cuando no hay más resultados. La web NO lo lee ni lo arma:
+                             solo lo devuelve tal cual en la siguiente petición. El backend
+                             decide qué va adentro.
+
+  Post: ver sección 7.
+
+Reglas que el backend debe cumplir (reglas fijas del producto)
+  1. Solo publicaciones con status "active". Las pausadas, vencidas y cerradas no aparecen.
+  2. sort=newest: por fecha de publicación ORIGINAL, de la más nueva a la más antigua.
+  3. sort=relevance: coincidencia con el texto + antigüedad + calidad de la información (tiene
+     precio, sector o fotos). Los pesos exactos están por definir. En la primera versión puede
+     ordenar igual que "newest".
+  4. NUNCA influyen en el orden: verificación, tipo de cuenta, antigüedad de la cuenta,
+     popularidad, vistas, clics ni veces compartida.
+  5. Renovar una publicación NO la sube: siempre se usa la fecha de publicación original.
+  6. Orden estable para que el cursor funcione: puntaje, luego publishedAt (más nueva primero)
+     y luego id como desempate. Hoy hay publicaciones con el mismo created_at exacto: sin
+     desempate por id, el cursor repite o salta resultados.
+
+
+======================================================================
+6. GET /posts/commune-counts
+======================================================================
+
+Request
+  GET /posts/commune-counts?q=casa&category=arriendos&withLocation=true
+
+Parámetros
+  Los mismos filtros que GET /posts: q, category, withLocation (mismas reglas: no se mandan si
+  están vacíos). NO lleva commune, sort, limit ni cursor. Si llega "commune", ignorarlo: el
+  mapa muestra todas las comunas, no solo las elegidas.
+
+Response 200
+  {
+    "items": [
+      { "commune": { "id": "1", "slug": "melipilla", "name": "Melipilla",
+                     "center": { "lat": -33.6891, "lng": -71.2153 } },
+        "count": 18 },
+      { "commune": { "id": "6", "slug": "talagante", "name": "Talagante",
+                     "center": { "lat": -33.665, "lng": -70.93 } },
+        "count": 7 }
+    ]
+  }
+
+  commune  object   La comuna COMPLETA, igual que en GET /communes.
+  count    integer  Cantidad de publicaciones que coinciden con los filtros en esa comuna.
+
+Reglas
+  - Mismo filtrado que GET /posts: solo "active" y los mismos filtros.
+  - Ordenado por count de mayor a menor.
+  - Se pueden omitir las comunas con count 0.
+  - Una publicación con varias comunas suma 1 en cada una.
+  - Con withLocation=true, contar solo las que tienen "location" (así los números del mapa
+    coinciden con el listado del mapa).
+  - Para una primera prueba puede devolver { "items": [] }: el buscador funciona, solo que sin
+    carruseles por comuna y sin números en el mapa.
+
+
+======================================================================
+7. OBJETO Post (cada item de GET /posts)
+======================================================================
+
+Columna "Si falta": qué pasa hoy en el buscador si el campo no viene.
+
+Campo            Tipo           Oblig.  Si falta
+---------------  -------------  ------  --------------------------------------------------
+id               string         sí      Se rompe el link a la publicación (/posts/{id}).
+title            string         sí      Tarjeta sin título.
+description      string         sí      Tarjeta sin texto (muestra 2 líneas).
+category         objeto         sí      SE CAE LA PÁGINA. Objeto completo como en la
+                                        sección 4 ({ id, slug, name, status }), no solo
+                                        category_id.
+communes         Commune[]      sí      SE CAE LA PÁGINA. Arreglo de comunas completas como
+                                        en la sección 3. Mínimo una.
+imageUrls        string[]       sí      SE CAE LA PÁGINA. Puede ser [] (muestra "Sin fotos").
+                                        URLs absolutas. La primera es la portada.
+publishedAt      string ISO     sí      Fecha errónea en la tarjeta. Fecha ORIGINAL de
+                                        publicación: no cambia al renovar.
+status           string         sí      "active" | "paused" | "expired" | "closed".
+                                        En el buscador siempre llega "active".
+expiresAt        string ISO     sí      Fecha de vencimiento.
+source           string         sí      "account" | "curated" (cargada por Posteate). Con
+                                        "curated" la tarjeta muestra "Cargada por Posteate".
+contactWhatsapp  string         sí      El botón de WhatsApp de la tarjeta no funciona.
+                                        Solo dígitos, con código de país: "56912345678".
+author           objeto         no      Viene si source = "account". No viene si "curated".
+                                          { "displayName": "Carolina M.",
+                                            "accountType": "person" | "business" |
+                                                           "organization" }
+price            objeto         no      Sin precio no se muestra. Dos formas, en CLP:
+                                          { "type": "fixed", "amount": 450000 }
+                                          { "type": "range", "min": 15000, "max": 25000 }
+sector           string         no      Barrio o sector ("Villa Los Jardines").
+location         objeto         no      Lugar exacto. Necesario para la vista de mapa
+                                        (withLocation=true):
+                                          { "placeId"?: string, "name"?: string,
+                                            "address"?: string,
+                                            "position": { "lat": number, "lng": number } }
+                                        Es independiente de "communes": una publicación sin
+                                        location igual tiene sus comunas.
+contactEmail     string         no      Correo de CONTACTO (nunca el de login). Sin él la
+                                        tarjeta no muestra el botón de correo.
+
+Lo que el buscador NO usa (pueden mandarlo o no, se ignora):
+  attributes, updatedAt, category_id, category_slug, meta, total, datos de la cuenta
+  (correo de login, teléfono de cuenta, verificación).
+
+Ejemplo de un Post válido
+  {
+    "id": "44",
+    "title": "Toyota Yaris Sport 2018 - Excelente estado",
+    "description": "Se vende Toyota Yaris Sport año 2018, único dueño, mantenciones al día.",
+    "category": { "id": "4", "slug": "autos", "name": "Autos", "status": "approved" },
+    "communes": [
+      { "id": "1", "slug": "melipilla", "name": "Melipilla",
+        "center": { "lat": -33.6891, "lng": -71.2153 } }
+    ],
+    "sector": "Centro",
+    "price": { "type": "fixed", "amount": 8500000 },
+    "imageUrls": ["https://cdn.ejemplo.cl/posts/44/1.jpg"],
+    "status": "active",
+    "publishedAt": "2026-11-15T22:47:02.969Z",
+    "expiresAt": "2026-12-15T22:47:02.969Z",
+    "source": "account",
+    "author": { "displayName": "Juan P.", "accountType": "person" },
+    "contactWhatsapp": "56912345678"
+  }
+
+
+======================================================================
+8. QUÉ LLAMA EL BUSCADOR EN CADA CASO
+======================================================================
+
+El estado del buscador vive en la URL de la web, por ejemplo:
+  /search?q=casa&commune=melipilla&category=arriendos&view=map&cursor=...
+La web traduce eso a las siguientes llamadas.
+
+A) Vista lista, primera página
+   1. GET /communes
+   2. GET /categories
+   3. GET /posts?{filtros}&sort=relevance&limit=12                → lista principal
+   Además, arriba de la lista muestra carruseles:
+   4. GET /posts/commune-counts?{filtros}                         → orden de los carruseles
+                                                                    por comuna
+   5. Carruseles, cada uno con los filtros actuales + su propio filtro, y limit=10:
+      - "Lo más reciente" (siempre):
+            GET /posts?{filtros}&sort=newest&limit=10
+      - Uno por categoría (salvo que haya EXACTAMENTE una categoría elegida; si hay varias,
+        uno por cada elegida; si no hay ninguna, uno por cada categoría del catálogo):
+            GET /posts?{filtros}&category={slug}&sort=relevance&limit=10
+      - Uno por comuna (solo si hay al menos una categoría elegida y NO hay exactamente una
+        comuna elegida; las comunas salen en el orden de commune-counts):
+            GET /posts?{filtros}&commune={slug}&sort=relevance&limit=10
+   Se piden hasta 10 carruseles por tipo. La web esconde los que traen menos de 3
+   publicaciones y muestra máximo 5 por tipo.
+   En total son unas 10 a 25 llamadas por carga. Son consultas simples; si se vuelve lento, se
+   puede acordar más adelante un endpoint único para los carruseles.
+
+B) Vista lista, página 2 en adelante
+   GET /communes, GET /categories y GET /posts?{filtros}&sort=relevance&limit=12&cursor=...
+   Sin carruseles.
+
+C) Vista mapa (view=map)
+   1. GET /communes
+   2. GET /categories
+   3. GET /posts?{filtros}&sort=relevance&withLocation=true&limit=12[&cursor=...]
+   4. GET /posts/commune-counts?{filtros sin commune}&withLocation=true
+
+Prueba rápida con curl (cambiar la URL base):
+  curl "http://localhost:8080/communes"
+  curl "http://localhost:8080/categories"
+  curl "http://localhost:8080/posts?sort=relevance&limit=12"
+  curl "http://localhost:8080/posts?q=casa&commune=melipilla&category=autos&sort=newest&limit=10"
+  curl "http://localhost:8080/posts?sort=relevance&withLocation=true&limit=12"
+  curl "http://localhost:8080/posts/commune-counts"
+  curl "http://localhost:8080/posts/commune-counts?withLocation=true"
+
+
+======================================================================
+9. DIFERENCIAS CON LO QUE MANDA HOY EL BACKEND
+======================================================================
+(según la respuesta de ejemplo del backend revisada el 28-11-2026)
+
+  Hoy manda                                     El buscador espera
+  --------------------------------------------  -------------------------------------------
+  { "data": [...], "meta": { offset, total } }  { "items": [...], "nextCursor": ... }
+  paginación por offset                         paginación por cursor
+  "id": 44                                      "id": "44"
+  "category_id" + "category_slug"               "category": { id, slug, name, status }
+  "location": "Melipilla, Región Metropolitana" "communes": [ { id, slug, name, center } ]
+  "status": "published"                         "status": "active"
+  "images": []                                  "imageUrls": []
+  "created_at"                                  "publishedAt"
+  (no viene)                                    "expiresAt"
+  "attributes.precio": 8500000                  "price": { "type": "fixed", "amount": 8500000 }
+  (no viene)                                    "source", "author", "contactWhatsapp"
+  snake_case                                    camelCase
+  (no existe)                                   GET /communes, GET /categories con "status",
+                                                GET /posts/commune-counts
+
+
+======================================================================
+10. ORDEN SUGERIDO PARA CONECTAR
+======================================================================
+
+Paso 1: el buscador carga (vista lista, sin filtros)
+  - GET /communes
+  - GET /categories (con "status")
+  - GET /posts con sort y limit; puede devolver siempre "nextCursor": null al principio
+  - GET /posts/commune-counts; puede devolver { "items": [] } al principio
+  - Post con todos los campos obligatorios de la sección 7
+
+Paso 2: los filtros funcionan
+  - GET /posts filtrando por q, commune y category
+
+Paso 3: paginación
+  - nextCursor real y parámetro cursor, con orden estable
+
+Paso 4: mapa
+  - location en los Post, withLocation en /posts y en /posts/commune-counts
+  - commune-counts con números reales
+
+Paso 5: afinar
+  - sort=relevance real, price, sector, contactEmail.
+
+
+======================================================================
+11. PENDIENTES A ACORDAR (no bloquean la primera conexión)
+======================================================================
+
+  1. Prefijo de versión: ¿/api/v1/... o sin prefijo? (en la web es solo cambiar
+     POSTEATE_API_URL).
+  2. Listas en parámetros: ¿comas (como hoy) o repetidos (?commune=a&commune=b)?
+  3. Formato de errores y respuesta a un cursor inválido (sugerencia: 400 INVALID_CURSOR).
+  4. Límite máximo de "limit" (sugerencia: 50).
+  5. ¿commune-counts devuelve la comuna completa (como hoy espera la web) o solo communeId?
+  6. Dominio final de las imágenes (S3/R2): hay que permitirlo en apps/web/next.config.js o
+     las fotos no cargan. Hoy solo están permitidas las fotos de prueba.

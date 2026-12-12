@@ -1,0 +1,322 @@
+LO QUE PIDE HOY EL FRONTEND AL BACKEND
+Proyecto: Posteate (apps/web)
+Fecha: 09-12-2026
+
+Para qué es este documento
+  Es la lista de TODO lo que la web pide hoy a la API, sacada directamente del código
+  (apps/web/src/data/http/). Sirve para hacer una primera conexión real, aunque sea con pocos
+  datos, y después ir afinando.
+
+  El detalle completo y las razones están en apps/web/contrato_search.txt. Este archivo es el
+  resumen práctico.
+
+
+======================================================================
+0. CÓMO SE CONECTA
+======================================================================
+
+- La web llama a la API SOLO desde el servidor de Next.js (SSR). El navegador nunca llama a la
+  API, así que NO hace falta configurar CORS.
+- Se activa con la variable POSTEATE_API_URL en la web. Ejemplos:
+    POSTEATE_API_URL=http://localhost:8080
+    POSTEATE_API_URL=http://localhost:8080/api/v1      ← si usan prefijo, va aquí
+  Sin esa variable, la web sigue usando datos de prueba.
+- Timeout por request: 8 segundos (POSTEATE_API_TIMEOUT_MS para cambiarlo).
+- Todas las peticiones son GET, públicas, sin token. Header enviado: Accept: application/json.
+- La web solo lee. Hoy NO hay peticiones de escritura (ni publicar, ni login, ni registro).
+
+
+======================================================================
+1. LISTA DE ENDPOINTS
+======================================================================
+
+  #  Método y ruta                    Lo usa                               Obligatorio para...
+  -  -------------------------------  -----------------------------------  ---------------------
+  1  GET /communes                    Inicio, búsqueda                     Inicio y búsqueda
+  2  GET /categories                  Búsqueda                             Búsqueda
+  3  GET /posts                       Inicio, búsqueda, carruseles, mapa   Inicio y búsqueda
+  4  GET /posts/commune-counts        Búsqueda (carruseles y mapa)         Búsqueda
+  5  GET /posts/{id}                  Detalle de publicación               Detalle
+  6  GET /posts/{id}/related          Detalle (carrusel "relacionadas")    Detalle
+
+  OJO: si uno de estos endpoints no existe (404) o falla, la página que lo usa se cae entera.
+  Por eso, para la primera conexión conviene tener al menos los de la página que se quiere
+  probar (ver sección 5).
+
+
+======================================================================
+2. REGLAS GENERALES DE LAS RESPUESTAS
+======================================================================
+
+- JSON con campos en camelCase (no snake_case).
+- Las listas siempre vienen envueltas así:
+    { "items": [ ... ] }
+  y las listas paginadas así:
+    { "items": [ ... ], "nextCursor": "texto opaco" | null }
+- Paginación SOLO por cursor. nextCursor = null cuando no hay más. Si les cuesta para la
+  primera prueba, pueden devolver siempre "nextCursor": null (solo se verá la página 1).
+- Los ids son string ("44", no 44).
+- Fechas en ISO 8601: "2026-11-20T14:32:00.000Z".
+- Montos en pesos chilenos, enteros.
+- Sin resultados = 200 con { "items": [], "nextCursor": null }. No 404.
+- Errores (formato POR DEFINIR). La web entiende esto si viene:
+    { "error": { "code": "INVALID_CURSOR", "message": "..." } }
+  Si viene otra cosa, igual funciona: usa el código HTTP.
+- Parámetros con varios valores van separados por coma: ?commune=melipilla,talagante
+- Parámetros que el backend todavía no soporte se pueden ignorar: la web no se rompe, solo
+  el filtro no hace nada.
+
+
+======================================================================
+3. CADA ENDPOINT
+======================================================================
+
+----------------------------------------------------------------------
+3.1  GET /communes
+----------------------------------------------------------------------
+Request: sin parámetros. (La web lo guarda 5 minutos en caché.)
+
+Response:
+  {
+    "items": [
+      { "id": "1", "slug": "melipilla", "name": "Melipilla",
+        "center": { "lat": -33.6891, "lng": -71.2153 } }
+    ]
+  }
+
+  id      string  sí
+  slug    string  sí   Va en la URL y en los filtros. No debe cambiar.
+  name    string  sí   Con tildes ("Curacaví").
+  center  object  sí   { lat, lng } aprox. del centro. Lo usa el mapa.
+
+----------------------------------------------------------------------
+3.2  GET /categories
+----------------------------------------------------------------------
+Request: sin parámetros. (Caché de 5 minutos.)
+
+Response:
+  {
+    "items": [
+      { "id": "4", "slug": "autos", "name": "Autos", "status": "approved" }
+    ]
+  }
+
+  id        string  sí
+  slug      string  sí
+  name      string  sí
+  status    string  sí   "approved" | "proposed". IMPORTANTE: la web descarta las categorías
+                         que no tengan uno de esos dos valores. Si no viene "status", la
+                         búsqueda se queda SIN categorías.
+  parentId  string  no   Para subcategorías. Hoy no se usa.
+
+----------------------------------------------------------------------
+3.3  GET /posts  (el principal)
+----------------------------------------------------------------------
+Request que manda la web:
+  GET /posts?q=casa&commune=melipilla,talagante&category=autos&sort=relevance&withLocation=true&limit=12&cursor=XYZ
+
+  q             Texto buscado. No se manda si está vacío.
+  commune       Slugs de comunas separados por coma. No se manda si no hay.
+  category      Slugs de categorías separados por coma. No se manda si no hay.
+  sort          SIEMPRE se manda: "relevance" o "newest".
+  withLocation  Solo se manda (=true) en la vista de mapa.
+  limit         SIEMPRE se manda: 12 en listas, 10 en carruseles.
+  cursor        Solo desde la página 2 en adelante.
+
+Response:
+  { "items": [ Post, ... ], "nextCursor": "..." | null }
+
+  Post: ver sección 4.
+
+Reglas mínimas: solo publicaciones con status "active". "newest" = por fecha de publicación
+original. "relevance" puede ser igual a "newest" en la primera versión.
+
+----------------------------------------------------------------------
+3.4  GET /posts/commune-counts
+----------------------------------------------------------------------
+Request:
+  GET /posts/commune-counts?q=casa&category=autos&withLocation=true
+  (mismos filtros que /posts, pero sin commune, sort, limit ni cursor)
+
+Response:
+  {
+    "items": [
+      { "commune": { Commune completa, como en 3.1 }, "count": 18 }
+    ]
+  }
+
+  Ordenado por count de mayor a menor. Se pueden omitir las comunas con 0.
+  Para una primera prueba puede devolver { "items": [] }: la búsqueda funciona, solo que sin
+  carruseles por comuna y sin números en el mapa.
+
+----------------------------------------------------------------------
+3.5  GET /posts/{id}
+----------------------------------------------------------------------
+Response: un Post suelto (sección 4), SIN envoltorio { items }.
+  - Devuelve la publicación en CUALQUIER estado (pausada, vencida, cerrada también): la web la
+    muestra como "no disponible".
+  - Si no existe: 404. La web muestra "Publicación no encontrada".
+
+----------------------------------------------------------------------
+3.6  GET /posts/{id}/related
+----------------------------------------------------------------------
+Request: GET /posts/{id}/related?limit=10
+
+Response: { "items": [ Post, ... ] }   (sin nextCursor)
+  - Solo activas, sin incluir la publicación {id}. Misma categoría o comunas en común.
+  - Para una primera prueba puede devolver { "items": [] }: se esconde el carrusel.
+
+
+======================================================================
+4. OBJETO Post
+======================================================================
+
+Columna "Si falta": qué pasa en la web hoy si el campo no viene.
+
+Campo            Tipo           Oblig.  Si falta
+---------------  -------------  ------  --------------------------------------------------
+id               string         sí      Se rompe (es la URL /posts/{id}).
+title            string         sí      Tarjeta sin título.
+description      string         sí      Tarjeta sin texto.
+category         objeto         sí      SE CAE LA PÁGINA. Objeto completo como en 3.2
+                                        ({ id, slug, name, status }), no solo category_id.
+communes         Commune[]      sí      SE CAE LA PÁGINA. Arreglo de comunas completas como
+                                        en 3.1. Mínimo una.
+imageUrls        string[]       sí      SE CAE LA PÁGINA. Puede ser [] (muestra "Sin fotos").
+                                        URLs absolutas.
+status           string         sí      "active" | "paused" | "expired" | "closed".
+                                        En /posts siempre "active".
+publishedAt      string ISO     sí      Fecha errónea en la tarjeta y el detalle.
+expiresAt        string ISO     sí      Fecha errónea en el detalle.
+source           string         sí      "account" | "curated" (cargada por Posteate).
+contactWhatsapp  string         sí      El botón de WhatsApp no funciona. Solo dígitos, con
+                                        código de país: "56912345678".
+author           objeto         no      { "displayName": "Carolina M.",
+                                          "accountType": "person" | "business" | "organization" }
+                                        Viene si source = "account".
+price            objeto         no      Sin precio no se muestra. Dos formas:
+                                          { "type": "fixed", "amount": 8500000 }
+                                          { "type": "range", "min": 15000, "max": 25000 }
+sector           string         no      Barrio o sector ("Villa Los Jardines").
+location         objeto         no      Lugar exacto (mapa):
+                                          { "placeId"?, "name"?, "address"?,
+                                            "position": { "lat", "lng" } }
+contactEmail     string         no      Correo de CONTACTO (nunca el de login). Sin él no se
+                                        muestra el botón de correo.
+
+Lo que la web NO usa todavía (pueden mandarlo o no, se ignora):
+  attributes, updated_at / updatedAt, category_id, category_slug, meta, total.
+
+Ejemplo mínimo válido:
+  {
+    "id": "44",
+    "title": "Toyota Yaris Sport 2018 - Excelente estado",
+    "description": "Se vende Toyota Yaris Sport año 2018...",
+    "category": { "id": "4", "slug": "autos", "name": "Autos", "status": "approved" },
+    "communes": [
+      { "id": "1", "slug": "melipilla", "name": "Melipilla",
+        "center": { "lat": -33.6891, "lng": -71.2153 } }
+    ],
+    "imageUrls": [],
+    "status": "active",
+    "publishedAt": "2026-11-15T22:47:02.969Z",
+    "expiresAt": "2026-12-15T22:47:02.969Z",
+    "source": "account",
+    "author": { "displayName": "Juan P.", "accountType": "person" },
+    "contactWhatsapp": "56912345678",
+    "price": { "type": "fixed", "amount": 8500000 }
+  }
+
+
+======================================================================
+5. QUÉ LLAMA CADA PÁGINA
+======================================================================
+
+Inicio (/)
+  1. GET /communes
+  2. GET /posts?commune=...&sort=relevance&limit=12[&cursor=...]
+
+Búsqueda (/search), vista lista, página 1
+  1. GET /communes y GET /categories
+  2. GET /posts?{filtros}&sort=relevance&limit=12
+  3. GET /posts/commune-counts?{filtros}
+  4. Carruseles (limit=10 cada uno): uno "más reciente" (sort=newest), uno por categoría y,
+     si hay categoría elegida, uno por comuna. Sin filtros son unas 15 llamadas en total.
+
+Búsqueda, página 2 en adelante
+  GET /communes, GET /categories, GET /posts?{filtros}&limit=12&cursor=...
+
+Búsqueda, vista mapa (view=map)
+  GET /communes, GET /categories,
+  GET /posts?{filtros}&withLocation=true&limit=12,
+  GET /posts/commune-counts?{filtros}&withLocation=true
+
+Detalle (/posts/{id})
+  GET /posts/{id} y GET /posts/{id}/related?limit=10
+
+
+======================================================================
+6. PLAN SUGERIDO PARA LA PRIMERA CONEXIÓN
+======================================================================
+
+Paso 1: que funcione el INICIO (lo más simple)
+  - GET /communes
+  - GET /posts que acepte commune, limit y cursor (puede devolver siempre nextCursor: null)
+  - Post con los campos obligatorios de la sección 4
+
+Paso 2: que funcione el DETALLE
+  - GET /posts/{id} (404 si no existe)
+  - GET /posts/{id}/related (puede devolver { "items": [] } al principio)
+
+Paso 3: que funcione la BÚSQUEDA
+  - GET /categories (con "status")
+  - GET /posts con q, category y sort
+  - GET /posts/commune-counts (puede devolver { "items": [] } al principio)
+
+Paso 4: afinar
+  - Cursor real, relevancia, withLocation (mapa), price, location, contactEmail.
+
+Prueba rápida con curl (cambiar la URL base):
+  curl "http://localhost:8080/communes"
+  curl "http://localhost:8080/categories"
+  curl "http://localhost:8080/posts?sort=relevance&limit=12"
+  curl "http://localhost:8080/posts/44"
+  curl "http://localhost:8080/posts/44/related?limit=10"
+  curl "http://localhost:8080/posts/commune-counts"
+
+
+======================================================================
+7. DIFERENCIAS CON LO QUE MANDA HOY EL BACKEND
+======================================================================
+(según analisis_respuesta_backend.txt, del 28-11-2026)
+
+  Hoy manda                                    La web espera
+  -------------------------------------------  ------------------------------------------
+  { "data": [...], "meta": { offset, total } } { "items": [...], "nextCursor": ... }
+  "id": 44                                     "id": "44"
+  "category_id" + "category_slug"              "category": { id, slug, name, status }
+  "location": "Melipilla, Región Metropolitana" "communes": [ { id, slug, name, center } ]
+  "status": "published"                        "status": "active"
+  "images": []                                 "imageUrls": []
+  "created_at"                                 "publishedAt"
+  (no viene)                                   "expiresAt"
+  "attributes.precio": 8500000                 "price": { "type": "fixed", "amount": 8500000 }
+  (no viene)                                   "source", "author", "contactWhatsapp"
+  snake_case                                   camelCase
+
+
+======================================================================
+8. PENDIENTES A ACORDAR (no bloquean la primera conexión)
+======================================================================
+
+  1. Prefijo de versión: ¿/api/v1/... o sin prefijo? (en la web es solo cambiar POSTEATE_API_URL)
+  2. Listas en parámetros: ¿comas (como hoy) o repetidos (?commune=a&commune=b)?
+  3. Formato de errores y respuesta a un cursor inválido (sugerencia: 400 INVALID_CURSOR).
+  4. Límite máximo de "limit" (sugerencia: 50).
+  5. Dominio final de las imágenes (S3/R2): hay que permitirlo en apps/web/next.config.js o
+     las fotos no cargan. Hoy solo están permitidas las fotos de prueba (picsum.photos).
+  6. Si el contacto (WhatsApp/correo) viene en la lista o se pide aparte.
+  7. Atributos por categoría (attributes): todavía POR DEFINIR, la web no los usa.
+  8. Login y registro: la web ya tiene las pantallas, pero NO llaman a la API todavía. Cuando
+     exista el módulo auth hay que acordar rutas y campos (la web hoy usa: accountType, name,
+     email, password y, para cambiar contraseña, token + password).

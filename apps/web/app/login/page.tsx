@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+
+import { LoginPage } from "@/features/auth";
+
+export const metadata: Metadata = {
+  title: "Ingresar",
+  robots: { index: false },
+};
+
+export default function Page() {
+  return <LoginPage />;
+}

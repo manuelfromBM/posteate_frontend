@@ -156,6 +156,7 @@ src/
     repositories.ts     PostRepository, CatalogRepository
     index.ts            getRepositories(): the only place that picks mock vs HTTP (server-only)
     mock/               In-memory implementation and generated fixtures
+    http/               Implementation backed by the Go API (fetch, server-only)
   shared/               Cross-feature code with no domain logic: ui, hooks, lib, config
   features/<name>/      One folder per feature (search, posts...). Public API in index.ts
     components/  hooks/  lib/  server/  ...
@@ -166,6 +167,10 @@ src/
 - Until the shared packages exist, `domain/` and `data/` live in the app and must stay free of
   Next.js and React imports so they can be moved as they are.
 - Import alias: `@/` → `apps/web/src/`.
+- **PROPOSAL:** `getRepositories()` uses the HTTP implementation when the server-only variable
+  `POSTEATE_API_URL` is set (base URL including the version prefix, if any) and the mocks
+  otherwise. Optional `POSTEATE_API_TIMEOUT_MS` (default 8000). All API calls run on the Next.js
+  server; communes and categories are cached for 5 minutes, posts are never cached.
  
 ### Maps
  
@@ -193,6 +198,10 @@ src/
 - **PROPOSAL (API contract):** post search accepts `sort=relevance|newest` (default
   `relevance`). `newest` orders by the original publication date only, so renewing never bumps a
   post. The search page's browsing carousels use it.
+- **PROPOSAL:** the feed is the home page (`/`, `features/feed`), filtered by the communes the
+  visitor picks (`?commune=a,b`) and paginated with an explicit "Ver más" link (cursor), never
+  infinite scroll. It uses post search with no text and `sort=relevance` (recency by original
+  publication date + information quality), so it needs no extra endpoint.
 - **PROPOSAL (API contract):** the post detail needs `GET /posts/{id}` (any status, 404 when it
   does not exist) and `GET /posts/{id}/related?limit=` (active posts of the same category, same
   commune first, then newest; never by popularity).

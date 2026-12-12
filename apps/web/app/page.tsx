@@ -1,9 +1,18 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 
-import { SEARCH_PATH } from "@/features/search";
+import { FeedPage, parseFeedState, type RawFeedParams } from "@/features/feed";
 
-// There is no home page yet: the search is the entry point. Temporary (307)
-// so a future home page can take "/" without browsers caching the redirect.
-export default function Page() {
-  redirect(SEARCH_PATH);
+interface PageProps {
+  searchParams: Promise<RawFeedParams>;
+}
+
+export const metadata: Metadata = {
+  // The root layout appends " · Posteate".
+  title: "Lo nuevo en tu zona",
+  description:
+    "Lo último publicado en Melipilla y alrededores: arriendos, empleos, servicios, eventos y más.",
+};
+
+export default async function Page({ searchParams }: PageProps) {
+  return <FeedPage state={parseFeedState(await searchParams)} />;
 }
