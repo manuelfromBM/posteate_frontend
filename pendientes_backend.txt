@@ -1,0 +1,92 @@
+PENDIENTES BACKEND — 404 en /communes y /categories (Vercel, 13-12-2026)
+=========================================================================
+
+RESUMEN
+-------
+La web en Vercel fallaba con:
+  GET https://posteate-backend.onrender.com/communes   → 404
+  GET https://posteate-backend.onrender.com/categories → 404
+
+Causa: POSTEATE_API_URL en Vercel no incluía el prefijo /web/v1. El backend
+expone dos APIs:
+  - /web/v1/...  contrato de la web (camelCase, { items, nextCursor }, cursor)
+  - /api/v1/...  API interna (snake_case, { data, meta }, offset)
+
+Solución (frontend, ya identificada): en Vercel,
+  POSTEATE_API_URL=https://posteate-backend.onrender.com/web/v1
+y volver a desplegar.
+
+EL BACKEND NO TIENE NADA BLOQUEANTE. Se verificó en Render (13-12-2026) que
+/web/v1 responde 200 con el formato que espera la web en todos los endpoints
+que usa:
+  GET /web/v1/communes
+  GET /web/v1/categories
+  GET /web/v1/posts (q, category, commune, withLocation, sort=relevance|newest,
+                     limit, cursor)
+  GET /web/v1/posts/:id           (404 POST_NOT_FOUND si no existe o id inválido)
+  GET /web/v1/posts/:id/related
+  GET /web/v1/posts/commune-counts
+
+Lo que sigue son mejoras para que este error no se repita o se detecte antes.
+
+
+1. RESPONDER 404 EN JSON PARA RUTAS INEXISTENTES  (recomendado)
+---------------------------------------------------------------
+Hoy una ruta que no existe responde el texto plano de Gin:
+  GET /communes → 404, content-type: text/plain, "404 page not found"
+
+La web espera { "error": { "code", "message" } }. Como el cuerpo no es JSON,
+el log solo decía "HTTP_404: Request failed" y no dejaba claro que la RUTA no
+existía (podía parecer un recurso no encontrado).
+
+Propuesta: registrar router.NoRoute (y router.NoMethod con
+HandleMethodNotAllowed = true) que respondan:
+  404 { "error": { "code": "ROUTE_NOT_FOUND",
+                   "message": "Ruta no encontrada: GET /communes" } }
+  405 { "error": { "code": "METHOD_NOT_ALLOWED", "message": "..." } }
+
+No cambia ninguna ruta existente; solo el cuerpo de las respuestas 404/405
+de rutas desconocidas.
+
+
+2. DOCUMENTAR LOS DOS PREFIJOS  (recomendado)
+---------------------------------------------
+En docs/IA/architecture.md el versionado sigue como "TO BE DEFINED:
+versioning in the path (/api/v1/...)". En la práctica ya está decidido:
+  - /web/v1 → consumido por la web (Next.js, SSR).
+  - /api/v1 → ¿quién lo consume? Definirlo.
+  - /health → sin prefijo.
+
+Documentar en el README del backend y en docs/IA/architecture.md:
+  - Qué prefijo debe usar cada cliente (web hoy, app Expo después).
+  - El valor esperado de POSTEATE_API_URL en cada entorno
+    (local: http://localhost:8080/web/v1; producción: .../web/v1).
+
+
+3. DECIDIR EL ALCANCE DE /api/v1  (a definir por el equipo)
+-----------------------------------------------------------
+/api/v1 es público en Render y no cumple reglas fijas del proyecto:
+  - Pagina con offset ({ meta: { limit, offset, total } }). AGENTS.md:
+    "Cursor-based pagination, never offset".
+  - GET /api/v1/posts/commune-counts responde 400 INVALID_ID porque la ruta
+    /posts/:id la captura antes (choque de rutas).
+
+Opciones: (a) dejarlo como API interna/admin y no exponerlo públicamente,
+(b) alinearlo con las reglas (cursor), o (c) retirarlo si /web/v1 lo
+reemplaza. No se toca nada sin decisión, porque cambia el contrato.
+
+
+4. OPCIONAL: GET /web/v1/health
+-------------------------------
+Hoy /health existe solo en la raíz. Un /web/v1/health permitiría comprobar
+que POSTEATE_API_URL está bien configurada con un solo request
+(curl "$POSTEATE_API_URL/health"), sin depender de un endpoint de datos.
+
+
+OBSERVACIÓN APARTE (no relacionada con el 404)
+----------------------------------------------
+GET /web/v1/posts/14/related (noticia "Corte de agua…", categoría
+actualidad-local) devuelve primero "Toyota Yaris Sport 2018" (categoría autos).
+Parece que /related ordena solo por comuna compartida. Revisar si debe
+priorizar la misma categoría, como describe el frontend ("same category,
+shared communes", apps/web/src/data/repositories.ts).
