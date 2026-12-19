@@ -9,6 +9,14 @@ interface TextInputFieldProps {
   error?: string;
 }
 
+const INPUT_TYPES: Partial<Record<FieldSchema["kind"], string>> = {
+  number: "number",
+  currency: "number",
+  date: "date",
+  datetime: "datetime-local",
+  url: "url",
+};
+
 export function TextInputField({ field, value, onChange, error }: TextInputFieldProps) {
   const isTextarea = field.kind === "textarea";
   const isNumeric = field.kind === "number" || field.kind === "currency";
@@ -35,7 +43,7 @@ export function TextInputField({ field, value, onChange, error }: TextInputField
           className={`${styles.input} ${field.kind === "currency" ? styles.currencyInput : ""} ${
             error ? styles.inputError : ""
           }`}
-          type={isNumeric ? "number" : field.kind === "date" ? "date" : "text"}
+          type={INPUT_TYPES[field.kind] ?? "text"}
           placeholder={field.placeholder}
           min={field.validation?.min}
           max={field.validation?.max}

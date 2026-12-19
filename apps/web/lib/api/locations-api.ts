@@ -1,8 +1,13 @@
-import type { Comuna, Sector } from "@/lib/types/location";
+import type { Comuna, Region, Sector } from "@/lib/types/location";
 
+/** Cascading catalog: Región → Comuna → Sector. */
 export interface LocationsApi {
-  listComunas(): Promise<Comuna[]>;
+  listRegiones(): Promise<Region[]>;
+  listComunas(regionId: string): Promise<Comuna[]>;
   listSectores(comunaId: string): Promise<Sector[]>;
-  /** Every sector across every comuna — used to resolve a map pin to its nearest sector. */
+  /**
+   * Every sector with coordinates, used to resolve a map pin to its nearest
+   * sector. Only the mock has coordinates today; the http version returns [].
+   */
   listAllSectores(): Promise<Sector[]>;
 }

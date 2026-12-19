@@ -1,5 +1,11 @@
-export type ContactMethod = "whatsapp" | "llamada" | "correo" | "otro";
-export type ExpiryOption = "7d" | "14d" | "30d" | "custom" | "none";
+import type { ContactMethod } from "@/lib/types/post";
+
+export type { ContactMethod };
+
+/** The backend caps a post's validity at 90 days, so there's no "never expires". */
+export type ExpiryOption = "7d" | "14d" | "30d" | "custom";
+
+export const MAX_EXPIRY_DAYS = 90;
 
 export interface PostFormValues {
   categoryId?: string;
@@ -12,10 +18,11 @@ export interface PostFormValues {
   title?: string;
   description?: string;
 
+  regionId?: string;
   comunaId?: string;
   sectorId?: string;
 
-  attributes: Record<string, string | number | string[] | undefined>;
+  attributes: Record<string, string | number | boolean | string[] | undefined>;
 
   images: File[];
 

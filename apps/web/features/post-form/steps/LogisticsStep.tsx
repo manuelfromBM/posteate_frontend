@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import { ImagePlus, X } from "lucide-react";
-import type { Comuna, Sector } from "@/lib/types/location";
-import type { ContactMethod, PostFormValues } from "@/features/post-form/types";
+import type { Comuna, Region, Sector } from "@/lib/types/location";
+import { MAX_EXPIRY_DAYS, type ContactMethod, type PostFormValues } from "@/features/post-form/types";
+import { validateContactValue } from "@/features/post-form/build-draft";
 import { StepShell } from "@/features/post-form/StepShell";
 import { StepSection } from "@/features/post-form/StepSection";
 import { LocationPicker } from "@/features/post-form/location/LocationPicker";
@@ -11,6 +12,7 @@ import { SegmentedField } from "@/features/post-form/fields/SegmentedField";
 import styles from "./LogisticsStep.module.css";
 
 interface LogisticsStepProps {
+  regiones: Region[];
   comunas: Comuna[];
   sectores: Sector[];
   allSectores: Sector[];
@@ -32,7 +34,23 @@ const CONTACT_VALUE_CONFIG: Record<ContactMethod, { label: string; placeholder: 
   otro: { label: "¿Cómo te contactan?", placeholder: "Ej: Instagram @mi_usuario" },
 };
 
-export function LogisticsStep({ comunas, sectores, allSectores, onBack, onNext }: LogisticsStepProps) {
+/** YYYY-MM-DD in the user's own time zone. */
+function toDateInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function validateCustomExpiry(value: string | undefined): true | string {
+  if (!value) return "Elige una fecha.";
+  const today = new Date();
+  const max = new Date();
+  max.setDate(today.getDate() + MAX_EXPIRY_DAYS);
+  if (value <= toDateInputValue(today)) return "La fecha debe ser posterior a hoy.";
+  if (value > toDateInputValue(max)) return `La vigencia puede ser de máximo ${MAX_EXPIRY_DAYS} días.`;
+  return true;
+}
+
+export function LogisticsStep({ regiones, comunas, sectores, allSectores, onBack, onNext }: LogisticsStepProps) {
   const { control, watch, setValue } = useFormContext<PostFormValues>();
   const images = watch("images");
   const contactMethod = watch("contactMethod");
@@ -69,7 +87,7 @@ export function LogisticsStep({ comunas, sectores, allSectores, onBack, onNext }
         title="Ubicación"
         description="Esto ayuda a que la gente de tu zona encuentre tu publicación primero."
       >
-        <LocationPicker comunas={comunas} sectores={sectores} allSectores={allSectores} />
+        <LocationPicker regiones={regiones} comunas={comunas} sectores={sectores} allSectores={allSectores} />
       </StepSection>
 
       <StepSection title="Fotos" description="Las publicaciones con fotos generan muchas más respuestas.">
@@ -119,7 +137,7 @@ export function LogisticsStep({ comunas, sectores, allSectores, onBack, onNext }
             control={control}
             rules={{
               validate: (value, values) =>
-                !values.contactMethod || !!value || "Completa este dato o quita el medio de contacto.",
+                !values.contactMethod || (validateContactValue(values.contactMethod, value ?? "") ?? true),
             }}
             render={({ field, fieldState }) => (
               <TextInputField
@@ -142,13 +160,12 @@ export function LogisticsStep({ comunas, sectores, allSectores, onBack, onNext }
           field={{
             label: "¿Hasta cuándo debería mantenerse activa?",
             required: true,
-            helperText: "Podrás marcarla como resuelta o extender su vigencia después de publicarla.",
+            helperText: `Máximo ${MAX_EXPIRY_DAYS} días. Podrás marcarla como resuelta o extender su vigencia después de publicarla.`,
             options: [
               { value: "7d", label: "7 días" },
               { value: "14d", label: "14 días" },
               { value: "30d", label: "30 días" },
               { value: "custom", label: "Hasta una fecha" },
-              { value: "none", label: "Sin vencimiento" },
             ],
           }}
           value={expiryOption}
@@ -160,7 +177,7 @@ export function LogisticsStep({ comunas, sectores, allSectores, onBack, onNext }
             name="expiresAt"
             control={control}
             rules={{
-              validate: (value, values) => values.expiryOption !== "custom" || !!value || "Elige una fecha.",
+              validate: (value, values) => values.expiryOption !== "custom" || validateCustomExpiry(value),
             }}
             render={({ field, fieldState }) => (
               <TextInputField

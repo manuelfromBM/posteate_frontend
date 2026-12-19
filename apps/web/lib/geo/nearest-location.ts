@@ -30,9 +30,18 @@ export function findNearestLocation(
   comunas: Comuna[],
   sectores: Sector[],
 ): { comunaId: string; sectorId?: string } | undefined {
+  // Only catalog entries with coordinates can be matched (the backend has none yet).
   const points: GeoPoint[] = [
-    ...comunas.map((comuna) => ({ comunaId: comuna.id, lat: comuna.lat, lng: comuna.lng })),
-    ...sectores.map((sector) => ({ comunaId: sector.comunaId, sectorId: sector.id, lat: sector.lat, lng: sector.lng })),
+    ...comunas.flatMap((comuna) =>
+      comuna.lat !== undefined && comuna.lng !== undefined
+        ? [{ comunaId: comuna.id, lat: comuna.lat, lng: comuna.lng }]
+        : [],
+    ),
+    ...sectores.flatMap((sector) =>
+      sector.lat !== undefined && sector.lng !== undefined
+        ? [{ comunaId: sector.comunaId, sectorId: sector.id, lat: sector.lat, lng: sector.lng }]
+        : [],
+    ),
   ];
   if (points.length === 0) return undefined;
 

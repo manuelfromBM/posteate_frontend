@@ -1,11 +1,13 @@
-import type { Comuna, Sector } from "@/lib/types/location";
+import type { Comuna, Region, Sector } from "@/lib/types/location";
+
+export const MOCK_REGIONES: Region[] = [{ id: "13", name: "Metropolitana de Santiago" }];
 
 export const MOCK_COMUNAS: Comuna[] = [
-  { id: "melipilla", name: "Melipilla", lat: -33.6833, lng: -71.2167 },
-  { id: "maria-pinto", name: "María Pinto", lat: -33.5167, lng: -71.1167 },
-  { id: "alhue", name: "Alhué", lat: -33.75, lng: -71.1167 },
-  { id: "san-pedro", name: "San Pedro", lat: -33.9167, lng: -71.4667 },
-  { id: "curacavi", name: "Curacaví", lat: -33.4167, lng: -71.1333 },
+  { id: "melipilla", name: "Melipilla", regionId: "13", lat: -33.6833, lng: -71.2167 },
+  { id: "maria-pinto", name: "María Pinto", regionId: "13", lat: -33.5167, lng: -71.1167 },
+  { id: "alhue", name: "Alhué", regionId: "13", lat: -33.75, lng: -71.1167 },
+  { id: "san-pedro", name: "San Pedro", regionId: "13", lat: -33.9167, lng: -71.4667 },
+  { id: "curacavi", name: "Curacaví", regionId: "13", lat: -33.4167, lng: -71.1333 },
 ];
 
 // No tenemos geodatos reales por sector, así que estas coordenadas son

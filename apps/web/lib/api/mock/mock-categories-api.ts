@@ -17,4 +17,8 @@ export const mockCategoriesApi: CategoriesApi = {
   async getFieldSchema(categoryId) {
     return delay(MOCK_CATEGORY_FIELD_SCHEMAS[categoryId] ?? []);
   },
+  async proposeCategory(proposal) {
+    console.info("[mock] categoría propuesta", proposal);
+    return delay("pending" as const);
+  },
 };

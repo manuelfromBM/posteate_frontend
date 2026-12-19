@@ -72,3 +72,33 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.viewLink {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+}
+
+.errorBanner {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-surface);
+  font-size: 14px;
+}
+
+.retryButton {
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -1,5 +1,5 @@
 import type { LocationsApi } from "@/lib/api/locations-api";
-import { MOCK_COMUNAS, MOCK_SECTORES } from "@/lib/mocks/locations.mock";
+import { MOCK_COMUNAS, MOCK_REGIONES, MOCK_SECTORES } from "@/lib/mocks/locations.mock";
 
 const FAKE_LATENCY_MS = 150;
 
@@ -8,8 +8,11 @@ function delay<T>(value: T): Promise<T> {
 }
 
 export const mockLocationsApi: LocationsApi = {
-  async listComunas() {
-    return delay(MOCK_COMUNAS);
+  async listRegiones() {
+    return delay(MOCK_REGIONES);
+  },
+  async listComunas(regionId) {
+    return delay(MOCK_COMUNAS.filter((comuna) => comuna.regionId === regionId));
   },
   async listSectores(comunaId) {
     return delay(MOCK_SECTORES.filter((sector) => sector.comunaId === comunaId));

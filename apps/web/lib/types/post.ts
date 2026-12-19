@@ -11,25 +11,36 @@ export interface ProposedCategory {
 
 export type ProposedCategoryReviewStatus = "pending" | "approved" | "rejected";
 
+export type ContactMethod = "whatsapp" | "llamada" | "correo" | "otro";
+
+export interface PostContact {
+  method: ContactMethod;
+  value: string;
+}
+
+export type AttributeValue = string | number | boolean | string[];
+
 export interface PostDraft {
   title: string;
   description: string;
   categoryId: string;
   subcategoryId?: string;
-  proposedCategory?: ProposedCategory;
+  regionId: string;
   comunaId: string;
   sectorId?: string;
-  attributes: Record<string, string | number | string[] | undefined>;
+  /** Only answered fields, already typed (numbers as numbers, booleans as booleans). */
+  attributes: Record<string, AttributeValue>;
   images: File[];
-  contact?: string;
+  contact?: PostContact;
+  /** ISO 8601. Omitted → the backend applies its default validity. */
   expiresAt?: string;
 }
 
-export interface Post extends Omit<PostDraft, "images"> {
+export interface Post extends Omit<PostDraft, "images" | "expiresAt"> {
   id: string;
   slug: string;
   status: "activo" | "pausado" | "resuelto" | "expirado";
-  proposedCategoryReviewStatus?: ProposedCategoryReviewStatus;
   imageUrls: string[];
   createdAt: string;
+  expiresAt: string;
 }

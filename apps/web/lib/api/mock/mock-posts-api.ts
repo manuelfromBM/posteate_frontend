@@ -1,7 +1,9 @@
-import type { Post, PostDraft } from "@/lib/types/post";
+import type { Post } from "@/lib/types/post";
 import type { PostsApi } from "@/lib/api/posts-api";
+import { MOCK_POSTS } from "@/lib/mocks/posts.mock";
 
 const FAKE_LATENCY_MS = 400;
+const DEFAULT_VALIDITY_DAYS = 15;
 
 function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), FAKE_LATENCY_MS));
@@ -19,17 +21,21 @@ function slugify(title: string): string {
 }
 
 export const mockPostsApi: PostsApi = {
-  async createPost(draft: PostDraft) {
-    const { images, ...rest } = draft;
+  async getPost(slug) {
+    return delay(MOCK_POSTS.find((post) => post.slug === slug) ?? null);
+  },
+  async createPost(draft) {
+    const { images, expiresAt, ...rest } = draft;
+    const now = new Date();
 
     const post: Post = {
       ...rest,
       id: crypto.randomUUID(),
       slug: `${slugify(draft.title)}-${Math.floor(Math.random() * 1000)}`,
       status: "activo",
-      proposedCategoryReviewStatus: draft.proposedCategory ? "pending" : undefined,
       imageUrls: images.map((file) => URL.createObjectURL(file)),
-      createdAt: new Date().toISOString(),
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt ?? new Date(now.getTime() + DEFAULT_VALIDITY_DAYS * 86_400_000).toISOString(),
     };
 
     console.info("[mock] publicación creada", post);

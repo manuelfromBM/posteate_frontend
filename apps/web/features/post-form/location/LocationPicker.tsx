@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Controller, useFormContext } from "react-hook-form";
-import type { Comuna, Sector } from "@/lib/types/location";
+import type { Comuna, Region, Sector } from "@/lib/types/location";
 import type { PostFormValues } from "@/features/post-form/types";
 import { SelectField } from "@/features/post-form/fields/SelectField";
 import { findNearestLocation } from "@/lib/geo/nearest-location";
@@ -14,31 +14,62 @@ const LocationMap = dynamic(() => import("./LocationMap").then((mod) => mod.Loca
 });
 
 interface LocationPickerProps {
+  regiones: Region[];
   comunas: Comuna[];
   sectores: Sector[];
   allSectores: Sector[];
 }
 
-export function LocationPicker({ comunas, sectores, allSectores }: LocationPickerProps) {
+function hasCoordinates<T extends { lat?: number; lng?: number }>(
+  point: T | undefined,
+): point is T & { lat: number; lng: number } {
+  return point?.lat !== undefined && point.lng !== undefined;
+}
+
+export function LocationPicker({ regiones, comunas, sectores, allSectores }: LocationPickerProps) {
   const { control, watch, setValue } = useFormContext<PostFormValues>();
   const comunaId = watch("comunaId");
   const sectorId = watch("sectorId");
 
   const selectedComuna = comunas.find((comuna) => comuna.id === comunaId);
   const selectedSector = allSectores.find((sector) => sector.id === sectorId);
-  const fallbackComuna = comunas[0];
-  const center = selectedSector ?? selectedComuna ?? fallbackComuna;
+  // Only the mock catalog has coordinates: without them there's no map to show.
+  const center = [selectedSector, selectedComuna, comunas[0]].find(hasCoordinates);
 
   function handlePinMove(lat: number, lng: number) {
     const nearest = findNearestLocation(lat, lng, comunas, allSectores);
     if (!nearest) return;
+    const comuna = comunas.find((c) => c.id === nearest.comunaId);
+    if (comuna) setValue("regionId", comuna.regionId, { shouldValidate: true });
     setValue("comunaId", nearest.comunaId, { shouldValidate: true });
     setValue("sectorId", nearest.sectorId, { shouldValidate: true });
   }
 
   return (
-    <div className={styles.layout}>
+    <div className={center ? styles.layout : undefined}>
       <div className={styles.fields}>
+        <Controller
+          name="regionId"
+          control={control}
+          rules={{ required: "Selecciona tu región." }}
+          render={({ field, fieldState }) => (
+            <SelectField
+              field={{
+                label: "Región",
+                required: true,
+                options: regiones.map((region) => ({ value: region.id, label: region.name })),
+              }}
+              value={field.value}
+              onChange={(value) => {
+                field.onChange(value);
+                setValue("comunaId", undefined);
+                setValue("sectorId", undefined);
+              }}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+
         <Controller
           name="comunaId"
           control={control}
@@ -74,10 +105,12 @@ export function LocationPicker({ comunas, sectores, allSectores }: LocationPicke
         )}
       </div>
 
-      <div className={styles.mapWrap}>
-        <LocationMap center={[center.lat, center.lng]} onMarkerMove={handlePinMove} />
-        <p className={styles.mapHint}>Arrastra el pin o haz clic en el mapa para ajustar la ubicación.</p>
-      </div>
+      {center && (
+        <div className={styles.mapWrap}>
+          <LocationMap center={[center.lat, center.lng]} onMarkerMove={handlePinMove} />
+          <p className={styles.mapHint}>Arrastra el pin o haz clic en el mapa para ajustar la ubicación.</p>
+        </div>
+      )}
     </div>
   );
 }

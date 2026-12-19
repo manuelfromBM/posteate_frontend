@@ -1,15 +1,17 @@
 import { useEffect, useMemo } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import type { Category } from "@/lib/types/category";
-import type { Comuna, Sector } from "@/lib/types/location";
+import type { Comuna, Region, Sector } from "@/lib/types/location";
 import type { FieldSchema } from "@/lib/types/field-schema";
 import type { PostFormValues } from "@/features/post-form/types";
 import { CATEGORY_ICONS } from "@/features/post-form/category-icons";
 import { StepShell } from "@/features/post-form/StepShell";
+import { formatAttributeValue } from "@/lib/format/attribute";
 import styles from "./SummaryStep.module.css";
 
 interface SummaryStepProps {
   categories: Category[];
+  regiones: Region[];
   comunas: Comuna[];
   sectores: Sector[];
   fields: FieldSchema[];
@@ -29,28 +31,16 @@ const EXPIRY_LABELS: Record<string, string> = {
   "7d": "7 días",
   "14d": "14 días",
   "30d": "30 días",
-  none: "Sin vencimiento",
 };
 
-function formatAttributeValue(field: FieldSchema, value: unknown): string {
-  if (value === undefined || value === null || value === "") return "—";
-  if (field.kind === "currency") return `$${Number(value).toLocaleString("es-CL")}`;
-  if (Array.isArray(value)) {
-    return value.map((item) => field.options?.find((o) => o.value === item)?.label ?? item).join(", ");
-  }
-  if (field.options) {
-    return field.options.find((option) => option.value === value)?.label ?? String(value);
-  }
-  return field.unit ? `${value} ${field.unit}` : String(value);
-}
-
-export function SummaryStep({ categories, comunas, sectores, fields, onBack, onSubmit, isSubmitting }: SummaryStepProps) {
+export function SummaryStep({ categories, regiones, comunas, sectores, fields, onBack, onSubmit, isSubmitting }: SummaryStepProps) {
   const { control, watch, trigger } = useFormContext<PostFormValues>();
   const values = watch();
 
   const category = categories.find((c) => c.id === values.categoryId);
   const fallbackCategory = categories.find((c) => c.id === values.fallbackCategoryId);
   const subcategory = category?.subcategories.find((s) => s.id === values.subcategoryId);
+  const region = regiones.find((r) => r.id === values.regionId);
   const comuna = comunas.find((c) => c.id === values.comunaId);
   const sector = sectores.find((s) => s.id === values.sectorId);
   const priceField = fields.find((f) => f.kind === "currency" && f.key === "precio");
@@ -115,8 +105,7 @@ export function SummaryStep({ categories, comunas, sectores, fields, onBack, onS
             <p className={styles.previewPrice}>${Number(priceValue).toLocaleString("es-CL")}</p>
           )}
           <p className={styles.previewMeta}>
-            {comuna?.name}
-            {sector ? `, ${sector.name}` : ""}
+            {[sector?.name, comuna?.name, region?.name].filter(Boolean).join(", ")}
           </p>
           {values.description && <p className={styles.previewDescription}>{values.description}</p>}
         </div>
