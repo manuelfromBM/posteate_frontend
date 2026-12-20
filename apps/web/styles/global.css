@@ -1,3 +1,6 @@
+@import "./variables.css";
+
+
 :root {
   /* Palette: white, light purple (lilac) and black */
   --color-surface: #ffffff;

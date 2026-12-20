@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PublishComingSoon } from "@/features/publish";
+import { PostForm } from "@/features/post-form/PostForm";
 
 export const metadata: Metadata = {
   title: "Publicar",
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <PublishComingSoon />;
+  return <PostForm />;
 }
