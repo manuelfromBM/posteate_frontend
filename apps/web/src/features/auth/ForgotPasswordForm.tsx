@@ -1,46 +1,26 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 
-import { FormAlert, MockNotice, SubmitButton, TextField } from "./components/fields";
+import { FormAlert, SubmitButton, TextField } from "./components/fields";
 import styles from "./components/Form.module.css";
-import { SuccessState } from "./components/SuccessState";
 import { authClient } from "./lib/authClient";
-import { LOGIN_PATH, RESET_PASSWORD_PATH } from "./lib/paths";
+import { RESET_PASSWORD_PATH, withEmail } from "./lib/paths";
 import { useAuthForm } from "./lib/useAuthForm";
-import { validateEmail } from "./lib/validation";
+import { normalizeEmail, validateEmail } from "./lib/validation";
 
 export function ForgotPasswordForm() {
+  const router = useRouter();
   const form = useAuthForm({
     initialValues: { email: "" },
     validate: (v) => ({ email: validateEmail(v.email) }),
-    submit: (v) => authClient.requestPasswordReset(v.email.trim()),
+    submit: (v) => authClient.requestPasswordReset(normalizeEmail(v.email)),
+    // The API answers the same whether the account exists or not.
+    onSuccess: (v) => router.push(withEmail(RESET_PASSWORD_PATH, normalizeEmail(v.email))),
   });
-
-  if (form.succeeded) {
-    return (
-      <SuccessState
-        actions={
-          <>
-            <Link href={LOGIN_PATH} className={styles.primaryLink}>
-              Volver a ingresar
-            </Link>
-            {/* Mock only: lets you try the next step without a real email. */}
-            <Link href={`${RESET_PASSWORD_PATH}?token=demo`} className={styles.secondaryButton}>
-              Probar enlace del correo
-            </Link>
-          </>
-        }
-      >
-        Si existe una cuenta con <strong>{form.values.email.trim()}</strong>, te enviamos un correo
-        con un enlace para crear una nueva contraseña. Revisa también la carpeta de spam.
-      </SuccessState>
-    );
-  }
 
   return (
     <form className={styles.form} onSubmit={form.onSubmit} noValidate>
-      <MockNotice />
       <FormAlert message={form.formError} />
       <TextField
         label="Correo"
@@ -51,7 +31,7 @@ export function ForgotPasswordForm() {
         {...form.field("email")}
       />
       <SubmitButton pending={form.pending} pendingLabel="Enviando…">
-        Enviar enlace
+        Enviar código
       </SubmitButton>
     </form>
   );

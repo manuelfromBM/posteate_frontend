@@ -101,8 +101,13 @@ offset.
 - Methods: email and password, Google (OAuth), code sent by SMS or WhatsApp.
 - Session: **short-lived JWT access token + refresh token**.
 - Passwords hashed with a secure algorithm (bcrypt or argon2). Never stored in plain text.
-- **TO BE DEFINED:** provider for sending SMS/WhatsApp codes, where the web app stores the token
-  (httpOnly cookie or memory), and how refresh tokens are revoked.
+- Web session storage (decided by the backend auth contract): the **access token lives only in
+  memory** in the browser; the **refresh token is an HttpOnly cookie** (`posteate_refresh`, path
+  `/api/v1/auth`) set by the API, which rotates on every refresh. The web app calls
+  `/api/v1/auth/*` on its own origin and Next.js rewrites it to the API, so the cookie is
+  first-party (no cross-site cookies between Vercel and Render). The API's
+  `CORS_ALLOWED_ORIGINS` must include the web origin of each environment.
+- **TO BE DEFINED:** provider for sending SMS/WhatsApp codes, and how refresh tokens are revoked.
 ### Images
  
 - Stored in **S3-compatible storage**: Amazon S3 or Cloudflare R2. **TO BE DEFINED:** which one.

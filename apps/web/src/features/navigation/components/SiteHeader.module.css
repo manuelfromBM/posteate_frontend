@@ -89,6 +89,17 @@
   color: var(--color-ink);
 }
 
+.linkButton {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.linkButton:disabled {
+  cursor: progress;
+}
+
 .publish {
   display: inline-flex;
   align-items: center;

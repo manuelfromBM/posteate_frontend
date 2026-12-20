@@ -11,6 +11,9 @@ interface UseAuthFormOptions<V extends Record<string, string>> {
   initialValues: V;
   validate: (values: V) => FieldErrors<keyof V & string>;
   submit: (values: V) => Promise<AuthResult>;
+  // Runs after a successful submit (e.g. redirect). Without it the form
+  // switches to its success state.
+  onSuccess?: (values: V) => void;
 }
 
 // Shared state for the auth forms: values, validation and submit status.
@@ -19,11 +22,12 @@ export function useAuthForm<V extends Record<string, string>>({
   initialValues,
   validate,
   submit,
+  onSuccess,
 }: UseAuthFormOptions<V>) {
   const [values, setValues] = useState<V>(initialValues);
   const [submitted, setSubmitted] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
-  const [formError, setFormError] = useState<string>();
+  const [formError, setFormError] = useState<{ code: string; message: string }>();
 
   const errors: FieldErrors<keyof V & string> = submitted ? validate(values) : {};
 
@@ -59,13 +63,21 @@ export function useAuthForm<V extends Record<string, string>>({
     try {
       const result = await submit(values);
       if (result.ok) {
-        setStatus("success");
+        if (onSuccess) {
+          // Stay "pending" while navigating away so the button is not re-enabled.
+          onSuccess(values);
+        } else {
+          setStatus("success");
+        }
       } else {
-        setFormError(result.message);
+        setFormError({ code: result.code, message: result.message });
         setStatus("idle");
       }
     } catch {
-      setFormError("No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.");
+      setFormError({
+        code: "UNKNOWN",
+        message: "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.",
+      });
       setStatus("idle");
     }
   };
@@ -75,7 +87,8 @@ export function useAuthForm<V extends Record<string, string>>({
     setValue,
     field,
     onSubmit,
-    formError,
+    formError: formError?.message,
+    formErrorCode: formError?.code,
     pending: status === "pending",
     succeeded: status === "success",
   };

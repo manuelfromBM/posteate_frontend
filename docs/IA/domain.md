@@ -33,6 +33,9 @@ There are three account types, and **each one is independent**, with its own log
  
 - A person does **not** manage a business from their personal account. The business has its own
   account.
+- **Current gap:** the API's sign-up (`POST /api/v1/auth/register`) does not accept
+  `accountType` yet; it takes `first_name`, `last_name` and `username`. The web hides the account
+  type picker until the API supports it.
 - **Verification:** `business` and `organization` accounts can be verified. A verified account
   shows a badge. **TO BE DEFINED:** how verification works and who does it.
 - **Login:** email and password, Google, or phone with a code sent by SMS or WhatsApp.

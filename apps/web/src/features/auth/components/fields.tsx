@@ -99,21 +99,23 @@ export function SubmitButton({ pending, children, pendingLabel }: SubmitButtonPr
 }
 
 // Form-level error (e.g. wrong credentials). role="alert" announces it.
-export function FormAlert({ message }: { message?: string }) {
+// `action` is an optional follow-up shown after the message (e.g. a link).
+export function FormAlert({ message, action }: { message?: string; action?: ReactNode }) {
   if (!message) return null;
   return (
     <p className={styles.alert} role="alert">
       {message}
+      {action ? <> {action}</> : null}
     </p>
   );
 }
 
-// Visible reminder that the forms are not connected to the API yet.
-export function MockNotice() {
+// Neutral, non-error message (e.g. "Te enviamos un código nuevo").
+export function FormNotice({ message }: { message?: string }) {
+  if (!message) return null;
   return (
-    <p className={styles.notice}>
-      Modo de prueba: este formulario todavía no está conectado al servidor. No se guarda ni se
-      envía nada.
+    <p className={styles.notice} role="status">
+      {message}
     </p>
   );
 }

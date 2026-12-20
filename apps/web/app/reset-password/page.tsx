@@ -8,12 +8,12 @@ interface PageProps {
 
 export const metadata: Metadata = {
   title: "Nueva contraseña",
-  // The URL carries a one-time token: keep it out of search engines and referrers.
+  // The URL carries the email address: keep it out of search engines and referrers.
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
 
 export default async function Page({ searchParams }: PageProps) {
-  const { token } = await searchParams;
-  return <ResetPasswordPage token={typeof token === "string" && token ? token : null} />;
+  const { email } = await searchParams;
+  return <ResetPasswordPage email={typeof email === "string" ? email : ""} />;
 }

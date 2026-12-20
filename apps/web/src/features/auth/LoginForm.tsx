@@ -1,45 +1,44 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { FEED_PATH } from "@/features/feed/lib/feedState";
 
-import { FormAlert, MockNotice, PasswordField, SubmitButton, TextField } from "./components/fields";
+import { FormAlert, PasswordField, SubmitButton, TextField } from "./components/fields";
 import styles from "./components/Form.module.css";
-import { SuccessState } from "./components/SuccessState";
 import { authClient } from "./lib/authClient";
-import { FORGOT_PASSWORD_PATH } from "./lib/paths";
+import { FORGOT_PASSWORD_PATH, VERIFY_EMAIL_PATH, withEmail } from "./lib/paths";
 import { useAuthForm } from "./lib/useAuthForm";
-import { validateEmail, validateLoginPassword } from "./lib/validation";
+import { normalizeEmail, validateEmail, validateLoginPassword } from "./lib/validation";
 
 export function LoginForm() {
+  const router = useRouter();
   const form = useAuthForm({
     initialValues: { email: "", password: "" },
     validate: (v) => ({
       email: validateEmail(v.email),
       password: validateLoginPassword(v.password),
     }),
-    submit: (v) => authClient.signIn({ email: v.email.trim(), password: v.password }),
+    submit: (v) => authClient.signIn({ email: normalizeEmail(v.email), password: v.password }),
+    onSuccess: () => router.replace(FEED_PATH),
   });
-
-  if (form.succeeded) {
-    return (
-      <SuccessState
-        actions={
-          <Link href={FEED_PATH} className={styles.primaryLink}>
-            Ir al inicio
-          </Link>
-        }
-      >
-        ¡Hola de nuevo! Ingresaste como <strong>{form.values.email.trim()}</strong>.
-      </SuccessState>
-    );
-  }
 
   return (
     <form className={styles.form} onSubmit={form.onSubmit} noValidate>
-      <MockNotice />
-      <FormAlert message={form.formError} />
+      <FormAlert
+        message={form.formError}
+        action={
+          form.formErrorCode === "EMAIL_NOT_VERIFIED" ? (
+            <Link
+              href={withEmail(VERIFY_EMAIL_PATH, normalizeEmail(form.values.email))}
+              className={styles.inlineLink}
+            >
+              Confirmar mi correo
+            </Link>
+          ) : undefined
+        }
+      />
       <TextField
         label="Correo"
         type="email"

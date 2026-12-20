@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PlusIcon } from "@/shared/ui/icons";
 
 import { HOME_HREF, NAV_ITEMS, PUBLISH_ITEM } from "../lib/navItems";
+import { AccountLink } from "./AccountLink";
 import { NavLinks } from "./NavLinks";
 import styles from "./SiteHeader.module.css";
 
@@ -21,6 +22,7 @@ export function SiteHeader() {
 
         <nav aria-label="Principal" className={styles.nav}>
           <NavLinks items={NAV_ITEMS} />
+          <AccountLink />
           <Link href={PUBLISH_ITEM.href} className={styles.publish}>
             <PlusIcon size={18} />
             {PUBLISH_ITEM.label}

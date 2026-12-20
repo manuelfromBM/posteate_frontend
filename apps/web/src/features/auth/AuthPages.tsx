@@ -1,12 +1,12 @@
 import Link from "next/link";
 
 import { AuthCard } from "./components/AuthCard";
-import formStyles from "./components/Form.module.css";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
-import { FORGOT_PASSWORD_PATH, LOGIN_PATH, REGISTER_PATH } from "./lib/paths";
+import { LOGIN_PATH, REGISTER_PATH } from "./lib/paths";
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
 import { ResetPasswordForm } from "./ResetPasswordForm";
+import { VerifyEmailForm } from "./VerifyEmailForm";
 
 // Server Components: static copy here, the interactive form is a Client Component.
 
@@ -46,7 +46,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthCard
       title="Recuperar contraseña"
-      subtitle="Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva."
+      subtitle="Escribe el correo de tu cuenta y te enviaremos un código para crear una nueva."
       footer={
         <>
           ¿Te acordaste? <Link href={LOGIN_PATH}>Vuelve a ingresar</Link>
@@ -58,26 +58,30 @@ export function ForgotPasswordPage() {
   );
 }
 
-export function ResetPasswordPage({ token }: { token: string | null }) {
-  if (!token) {
-    return (
-      <AuthCard
-        title="Enlace no válido"
-        subtitle="Este enlace para cambiar la contraseña no es válido o ya se usó."
-        footer={<Link href={LOGIN_PATH}>Volver a ingresar</Link>}
-      >
-        <div className={formStyles.actions}>
-          <Link href={FORGOT_PASSWORD_PATH} className={formStyles.primaryLink}>
-            Pedir un enlace nuevo
-          </Link>
-        </div>
-      </AuthCard>
-    );
-  }
-
+export function VerifyEmailPage({ email }: { email: string }) {
   return (
-    <AuthCard title="Nueva contraseña" subtitle="Elige una contraseña que no uses en otros sitios.">
-      <ResetPasswordForm token={token} />
+    <AuthCard
+      title="Confirma tu correo"
+      subtitle="Te enviamos un código de 6 números. Revisa también la carpeta de spam."
+      footer={
+        <>
+          ¿Ya confirmaste? <Link href={LOGIN_PATH}>Ingresa</Link>
+        </>
+      }
+    >
+      <VerifyEmailForm initialEmail={email} />
+    </AuthCard>
+  );
+}
+
+export function ResetPasswordPage({ email }: { email: string }) {
+  return (
+    <AuthCard
+      title="Nueva contraseña"
+      subtitle="Si el correo tiene una cuenta, te enviamos un código. Elige una contraseña que no uses en otros sitios."
+      footer={<Link href={LOGIN_PATH}>Volver a ingresar</Link>}
+    >
+      <ResetPasswordForm initialEmail={email} />
     </AuthCard>
   );
 }
