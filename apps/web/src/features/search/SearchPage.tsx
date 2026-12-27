@@ -1,3 +1,5 @@
+import { FilterNotice } from "@/shared/ui/FilterNotice";
+
 import { CategoryChips } from "./components/CategoryChips";
 import { DiscoverySections } from "./discovery/DiscoverySections";
 import { ALL_POSTS_ANCHOR } from "./discovery/getDiscoverySections";
@@ -6,7 +8,7 @@ import { Pagination } from "./components/Pagination";
 import { ResultsHeader } from "./components/ResultsHeader";
 import { ResultsList } from "./components/ResultsList";
 import { SearchBar } from "./components/SearchBar";
-import { hasActiveFilters, type SearchState } from "./lib/searchState";
+import { hasActiveFilters, searchHref, type SearchState } from "./lib/searchState";
 import { MapView } from "./map/MapView";
 import { getSearchPageData } from "./server/getSearchPageData";
 import styles from "./SearchPage.module.css";
@@ -16,7 +18,7 @@ interface SearchPageProps {
 }
 
 export async function SearchPage({ state }: SearchPageProps) {
-  const { results, communes, categories, communeFacets, discovery } =
+  const { results, communes, categories, communeFacets, discovery, rejected } =
     await getSearchPageData(state);
 
   return (
@@ -40,7 +42,9 @@ export async function SearchPage({ state }: SearchPageProps) {
       <section id={ALL_POSTS_ANCHOR} className={styles.results} aria-labelledby="results-heading">
         <ResultsHeader state={state} communes={communes} categories={categories} />
 
-        {state.view === "map" && communeFacets ? (
+        {rejected ? (
+          <FilterNotice resetHref={searchHref(state, { q: "", communes: [], categories: [] })} />
+        ) : state.view === "map" && communeFacets ? (
           <MapView
             state={state}
             posts={results.items}

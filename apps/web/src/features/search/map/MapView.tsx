@@ -1,5 +1,5 @@
 import type { CommuneFacet } from "@/data";
-import type { Commune, Post } from "@/domain";
+import { MAX_SELECTED_COMMUNES, isCommuneLimitReached, type Commune, type Post } from "@/domain";
 
 import { EmptyState } from "../components/EmptyState";
 import { Pagination } from "../components/Pagination";
@@ -34,6 +34,7 @@ export function MapView({ state, posts, nextCursor, communes, facets }: MapViewP
         <p className={styles.note}>
           Aquí solo aparecen publicaciones que tienen una ubicación en el mapa. Toca una comuna para
           filtrar.
+          {isCommuneLimitReached(state.communes) && ` Máximo ${MAX_SELECTED_COMMUNES} comunas.`}
         </p>
       </div>
 

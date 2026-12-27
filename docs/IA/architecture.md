@@ -195,6 +195,13 @@ src/
 - **PROPOSAL:** the post URL is `/posts/{id}` (`postHref()` in `features/posts`). Unavailable
   posts are served with `noindex, follow` and hide the WhatsApp contact; posts that do not exist
   return 404.
+- Combinable filters (feed and search commune chips, category chips, map pins) are
+  `<button type="button">` that navigate with `router.push`, not links, so crawlers do not walk
+  every combination. The state still lives in the URL and can be shared.
+- At most 20 communes can be selected (`MAX_SELECTED_COMMUNES` in `domain/commune.ts`); extra
+  communes in the URL are dropped before calling the API. If the API answers 400, the feed and
+  search show a notice instead of an error page.
+- `app/robots.ts` disallows `/api/` and any URL with the `commune` query parameter.
 - `NEXT_PUBLIC_SITE_URL` is the absolute base URL used for canonical and Open Graph URLs
   (`metadataBase`). It falls back to `http://localhost:3000`.
 - **PROPOSAL (API contract):** posts include an optional `location` (`placeId`, `name`,

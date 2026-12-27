@@ -18,7 +18,12 @@
     box-shadow 120ms ease;
 }
 
-.pin:hover {
+.pin:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pin:hover:not(:disabled) {
   transform: translate(-1px, -1px) scale(1.04);
   box-shadow: 4px 4px 0 var(--color-lilac-400);
 }

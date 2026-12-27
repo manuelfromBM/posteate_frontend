@@ -1,8 +1,8 @@
-import Link from "next/link";
+"use client";
 
 import type { Category } from "@/domain";
-import { VisuallyHidden } from "@/shared/ui/VisuallyHidden";
 
+import { useSearchNavigation } from "../hooks/useSearchNavigation";
 import { searchHref, toggleValue, type SearchState } from "../lib/searchState";
 import styles from "./CategoryChips.module.css";
 
@@ -12,40 +12,48 @@ interface CategoryChipsProps {
 }
 
 // Multi-select: each chip toggles its category; "Todo" clears the selection.
+// Buttons rather than links, so crawlers do not follow every combination.
 export function CategoryChips({ categories, state }: CategoryChipsProps) {
+  const { navigate } = useSearchNavigation();
+
   return (
-    <nav aria-label="Categorías" className={styles.scroller}>
+    <div role="group" aria-label="Categorías" className={styles.scroller}>
       <ul className={styles.list}>
         <li>
-          <Link
-            href={searchHref(state, { categories: [] })}
+          <button
+            type="button"
             className={styles.chip}
+            aria-pressed={state.categories.length === 0}
             data-active={state.categories.length === 0 || undefined}
-            scroll={false}
+            onClick={() => navigate(searchHref(state, { categories: [] }))}
           >
             Todo
-          </Link>
+          </button>
         </li>
         {categories.map((category) => {
           const active = state.categories.includes(category.slug);
           return (
             <li key={category.id}>
-              <Link
-                href={searchHref(state, {
-                  categories: toggleValue(state.categories, category.slug),
-                })}
+              <button
+                type="button"
                 className={styles.chip}
+                aria-pressed={active}
                 data-active={active || undefined}
-                scroll={false}
+                onClick={() =>
+                  navigate(
+                    searchHref(state, {
+                      categories: toggleValue(state.categories, category.slug),
+                    }),
+                  )
+                }
               >
                 {category.name}
-                {active && <VisuallyHidden> (seleccionada)</VisuallyHidden>}
                 {category.status === "proposed" && <span className={styles.badge}>nueva</span>}
-              </Link>
+              </button>
             </li>
           );
         })}
       </ul>
-    </nav>
+    </div>
   );
 }

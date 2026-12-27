@@ -1,9 +1,14 @@
-import Link from "next/link";
+"use client";
 
-import type { Commune } from "@/domain";
-import { VisuallyHidden } from "@/shared/ui/VisuallyHidden";
+import {
+  MAX_SELECTED_COMMUNES,
+  isCommuneLimitReached,
+  toggleCommune,
+  type Commune,
+} from "@/domain";
+import { useUrlNavigation } from "@/shared/hooks/useUrlNavigation";
 
-import { feedHref, toggleCommune, type FeedState } from "../lib/feedState";
+import { feedHref, type FeedState } from "../lib/feedState";
 import styles from "./CommuneChips.module.css";
 
 interface CommuneChipsProps {
@@ -11,39 +16,54 @@ interface CommuneChipsProps {
   state: FeedState;
 }
 
-// Multi-select with plain links, so it works without JavaScript and every
-// selection has its own URL. "Todas" clears the selection.
+// Multi-select toggle buttons; "Todas" clears the selection. Buttons rather than
+// links, so crawlers do not follow every combination of communes. The selection
+// still lives in the URL, so a filtered feed can be shared.
 export function CommuneChips({ communes, state }: CommuneChipsProps) {
+  const { navigate } = useUrlNavigation();
+  const atLimit = isCommuneLimitReached(state.communes);
+
   return (
-    <nav aria-label="Comunas" className={styles.scroller}>
-      <ul className={styles.list}>
-        <li>
-          <Link
-            href={feedHref(state, { communes: [] })}
-            className={styles.chip}
-            data-active={state.communes.length === 0 || undefined}
-            scroll={false}
-          >
-            Todas
-          </Link>
-        </li>
-        {communes.map((commune) => {
-          const active = state.communes.includes(commune.slug);
-          return (
-            <li key={commune.id}>
-              <Link
-                href={feedHref(state, { communes: toggleCommune(state.communes, commune.slug) })}
-                className={styles.chip}
-                data-active={active || undefined}
-                scroll={false}
-              >
-                {commune.name}
-                {active && <VisuallyHidden> (seleccionada)</VisuallyHidden>}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <div>
+      <div role="group" aria-label="Comunas" className={styles.scroller}>
+        <ul className={styles.list}>
+          <li>
+            <button
+              type="button"
+              className={styles.chip}
+              aria-pressed={state.communes.length === 0}
+              data-active={state.communes.length === 0 || undefined}
+              onClick={() => navigate(feedHref(state, { communes: [] }))}
+            >
+              Todas
+            </button>
+          </li>
+          {communes.map((commune) => {
+            const active = state.communes.includes(commune.slug);
+            return (
+              <li key={commune.id}>
+                <button
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={active}
+                  data-active={active || undefined}
+                  disabled={!active && atLimit}
+                  onClick={() =>
+                    navigate(
+                      feedHref(state, { communes: toggleCommune(state.communes, commune.slug) }),
+                    )
+                  }
+                >
+                  {commune.name}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <p className={styles.limit} aria-live="polite">
+        {atLimit ? `Máximo ${MAX_SELECTED_COMMUNES} comunas` : ""}
+      </p>
+    </div>
   );
 }

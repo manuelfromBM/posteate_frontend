@@ -1,5 +1,8 @@
-// The search state lives in the URL, so every search can be shared and indexed.
+// The search state lives in the URL, so every search can be shared. URLs with
+// communes are not crawled (app/robots.ts).
 // URL shape: /search?q=casa&commune=melipilla,talagante&category=real-estate,jobs&view=map&cursor=...
+
+import { limitCommuneSlugs } from "@/domain";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -36,7 +39,8 @@ export function parseSearchState(params: RawSearchParams): SearchState {
   const view = first(params.view);
   return {
     q: (first(params.q) ?? "").trim().slice(0, MAX_QUERY_LENGTH),
-    communes: (first(params.commune) ?? "").split(",").filter(Boolean),
+    // Trimmed to the limit here, so neither the UI nor the API sees more.
+    communes: limitCommuneSlugs((first(params.commune) ?? "").split(",").filter(Boolean)),
     categories: (first(params.category) ?? "").split(",").filter(Boolean),
     view: isSearchView(view) ? view : "list",
     cursor: first(params.cursor) || undefined,

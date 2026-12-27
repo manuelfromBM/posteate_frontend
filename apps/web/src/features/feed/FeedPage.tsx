@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { PostCard } from "@/features/posts";
 import { EMPTY_SEARCH_STATE, searchHref } from "@/features/search";
+import { FilterNotice } from "@/shared/ui/FilterNotice";
 
 import { CommuneChips } from "./components/CommuneChips";
 import { feedHref, type FeedState } from "./lib/feedState";
@@ -16,7 +17,7 @@ interface FeedPageProps {
 }
 
 export async function FeedPage({ state }: FeedPageProps) {
-  const { posts, communes } = await getFeedData(state);
+  const { posts, communes, rejected } = await getFeedData(state);
   const selected = communes.filter((c) => state.communes.includes(c.slug));
   const scope = selected.length > 0 ? selected.map((c) => c.name).join(", ") : "tu zona";
 
@@ -47,7 +48,9 @@ export async function FeedPage({ state }: FeedPageProps) {
           </Link>
         </div>
 
-        {posts.items.length > 0 ? (
+        {rejected ? (
+          <FilterNotice resetHref={feedHref(state, { communes: [] })} />
+        ) : posts.items.length > 0 ? (
           <ul className={styles.list}>
             {posts.items.map((post, index) => (
               <li key={post.id}>

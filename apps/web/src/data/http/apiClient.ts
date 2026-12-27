@@ -15,6 +15,10 @@ export class ApiError extends Error {
   }
 }
 
+// The API rejected the request itself (e.g. too many filters or an invalid cursor).
+export const isBadRequest = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status === 400;
+
 export interface ApiRequestOptions {
   query?: Record<string, QueryValue>;
   // Seconds to keep the response in the Next.js data cache. Omit for no cache.

@@ -2,11 +2,15 @@
 
 import { useCallback, useId, useRef, useState } from "react";
 
-import type { Commune } from "@/domain";
+import {
+  MAX_SELECTED_COMMUNES,
+  isCommuneLimitReached,
+  toggleCommune,
+  type Commune,
+} from "@/domain";
 import { useDismiss } from "@/shared/hooks/useDismiss";
 import { CheckIcon, ChevronDownIcon, PinIcon } from "@/shared/ui/icons";
 
-import { toggleValue } from "../../lib/searchState";
 import styles from "./CommunePicker.module.css";
 
 interface CommunePickerProps {
@@ -23,6 +27,8 @@ export function CommunePicker({ communes, selected, onChange, onApply }: Commune
 
   const close = useCallback(() => setOpen(false), []);
   useDismiss(rootRef, open, close);
+
+  const atLimit = isCommuneLimitReached(selected);
 
   const label =
     selected.length === 0
@@ -52,13 +58,19 @@ export function CommunePicker({ communes, selected, onChange, onApply }: Commune
           <ul className={styles.list}>
             {communes.map((commune) => {
               const checked = selected.includes(commune.slug);
+              const disabled = !checked && atLimit;
               return (
                 <li key={commune.id}>
-                  <label className={styles.option} data-checked={checked || undefined}>
+                  <label
+                    className={styles.option}
+                    data-checked={checked || undefined}
+                    data-disabled={disabled || undefined}
+                  >
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={() => onChange(toggleValue(selected, commune.slug))}
+                      disabled={disabled}
+                      onChange={() => onChange(toggleCommune(selected, commune.slug))}
                     />
                     <span className={styles.check} aria-hidden>
                       <CheckIcon size={12} strokeWidth={3} />
@@ -69,6 +81,9 @@ export function CommunePicker({ communes, selected, onChange, onApply }: Commune
               );
             })}
           </ul>
+          <p className={styles.limit} aria-live="polite">
+            {atLimit ? `Máximo ${MAX_SELECTED_COMMUNES} comunas` : ""}
+          </p>
           <div className={styles.actions}>
             <button type="button" className={styles.clear} onClick={() => onChange([])}>
               Limpiar

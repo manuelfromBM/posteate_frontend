@@ -2,6 +2,8 @@
 // Viewing needs no account, so the communes come from the visitor's selection.
 // URL shape: /?commune=melipilla,talagante&cursor=...
 
+import { limitCommuneSlugs } from "@/domain";
+
 export type RawFeedParams = Record<string, string | string[] | undefined>;
 
 export const FEED_PATH = "/";
@@ -16,7 +18,8 @@ const first = (value: string | string[] | undefined): string | undefined =>
 
 export function parseFeedState(params: RawFeedParams): FeedState {
   return {
-    communes: (first(params.commune) ?? "").split(",").filter(Boolean),
+    // Trimmed to the limit here, so neither the UI nor the API sees more.
+    communes: limitCommuneSlugs((first(params.commune) ?? "").split(",").filter(Boolean)),
     cursor: first(params.cursor) || undefined,
   };
 }
@@ -30,6 +33,3 @@ export function feedHref(state: FeedState, changes: Partial<FeedState> = {}): st
   const qs = params.toString();
   return qs ? `${FEED_PATH}?${qs}` : FEED_PATH;
 }
-
-export const toggleCommune = (communes: string[], slug: string): string[] =>
-  communes.includes(slug) ? communes.filter((c) => c !== slug) : [...communes, slug];

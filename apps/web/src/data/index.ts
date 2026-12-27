@@ -7,7 +7,7 @@ import { createMockRepositories } from "./mock";
 import type { Repositories } from "./repositories";
 
 export type * from "./repositories";
-export { ApiError } from "./http";
+export { ApiError, isBadRequest } from "./http";
 
 let repositories: Repositories | null = null;
 
