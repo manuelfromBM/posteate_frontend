@@ -1,6 +1,5 @@
 @import "./variables.css";
 
-
 :root {
   /* Palette: white, light purple (lilac) and black */
   --color-surface: #ffffff;
@@ -24,6 +23,16 @@
 
   --font-sans: "Inter", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Space taken by the mobile bottom nav (0 where it is hidden). Fixed
+     elements near the bottom edge add it to their offset. */
+  --bottom-nav-height: 0px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --bottom-nav-height: calc(64px + env(safe-area-inset-bottom));
+  }
 }
 
 *,

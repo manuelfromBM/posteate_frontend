@@ -1,0 +1,117 @@
+/* Hidden by default: the header holds the links on wider screens. The
+   breakpoint matches --bottom-nav-height in global.css. */
+.spacer,
+.bar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .spacer {
+    display: block;
+    height: var(--bottom-nav-height);
+  }
+
+  .bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: block;
+    padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(8px, env(safe-area-inset-left));
+    border-top: 1.5px solid var(--color-border);
+    background: rgb(255 255 255 / 92%);
+    backdrop-filter: saturate(1.4) blur(10px);
+  }
+}
+
+.items {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 64px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items > li {
+  display: flex;
+}
+
+.item {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.item > svg {
+  padding: 2px 14px;
+  border-radius: 999px;
+  box-sizing: content-box;
+  transition: background 120ms ease;
+}
+
+.item:active > svg {
+  background: var(--color-lilac-50);
+}
+
+.item[aria-current="page"] {
+  color: var(--color-ink);
+}
+
+.item[aria-current="page"] > svg {
+  background: var(--color-lilac-100);
+}
+
+.itemButton {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.itemButton:disabled {
+  cursor: progress;
+}
+
+/* Publishing is the main action: same ink + lilac shadow as the header button. */
+.publishMark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 30px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  box-shadow: 2px 2px 0 var(--color-lilac-300);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.publish {
+  color: var(--color-ink);
+}
+
+.publish:active .publishMark {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--color-lilac-300);
+}
+
+.publish[aria-current="page"] .publishMark {
+  background: var(--color-lilac-300);
+  color: var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+}

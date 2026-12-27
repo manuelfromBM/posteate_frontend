@@ -13,6 +13,7 @@
 @media (max-width: 640px) {
   .floating {
     right: max(16px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
+    /* Sits above the mobile bottom nav. */
+    bottom: calc(var(--bottom-nav-height) + 16px);
   }
 }

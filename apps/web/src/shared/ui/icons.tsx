@@ -121,6 +121,28 @@ export const MapIcon = strokeIcon(
   </>,
 );
 
+export const HomeIcon = strokeIcon(
+  <>
+    <path d="M3.5 10.5 12 3.5l8.5 7" />
+    <path d="M5.5 9v10.5h13V9" />
+    <path d="M10 19.5v-5h4v5" />
+  </>,
+);
+
+export const UserIcon = strokeIcon(
+  <>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+  </>,
+);
+
+export const LogOutIcon = strokeIcon(
+  <>
+    <path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14" />
+    <path d="M10 12h10m-3.5-3.5L20 12l-3.5 3.5" />
+  </>,
+);
+
 export function WhatsAppIcon({ size = 20, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden {...props}>
